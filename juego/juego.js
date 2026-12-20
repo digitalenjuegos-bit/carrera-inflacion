@@ -18,7 +18,7 @@ if (!E3) document.body.insertAdjacentHTML('afterbegin', '<p class="ev-card" styl
 
 /* ══════════ Estado de pantalla ══════════ */
 let fase = 'portada', corredor = M.nuevoCorredor(), nivel = null, ec = M.economiaInicial(), recorrido = 0, sacudir = 0, pausado = false, docente = false, entradas = [], tiempoMs = 0, ultimo = performance.now(), acum = 0;
-let sesion = null, N = 1, ritmo = 1, st = null, vel = null; const respondidas = new Set();
+let sesion = null, N = 1, ritmo = 1, semilla = 0, st = null, vel = null; const respondidas = new Set();
 const PASO = 1 / 60;
 
 function cuadro(ahora) {
@@ -137,7 +137,7 @@ sesion = await iniciarEvaluacion({
   reglasExtra: 'En cada estación la carrera baja a un trote mientras respondes, sin reloj que te apure. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
   alAbrirDocente: () => { docente = true; musica(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
 });
-N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; sesion.respondidas.forEach(a => respondidas.add(a.pos));
+N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; semilla = M.semillaDe(sesion.examen.codigo || sesion.examen.titulo);   /* mismo recorrido para todo el curso en esta ADA */ sesion.respondidas.forEach(a => respondidas.add(a.pos));
 st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoMs: 0, premiada: null }, sesion.estadoGuardado || {}); tiempoMs = st.tiempoMs;
 const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
 vel = crearVelocidad({ sesion, st, guardar });
@@ -146,7 +146,7 @@ $('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classLi
 const espera = ms => new Promise(r => setTimeout(r, ms));
 async function correr() {
   const sigue = fase === 'estacion' && !!E3, previo = corredor;   /* viene de una estación: sigue corriendo sin cuenta regresiva */
-  nivel = M.crearNivel(respondidas.size, N); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado');
+  nivel = M.crearNivel(respondidas.size, N, semilla, ritmo); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado');
   const z = zonaDe(respondidas.size, N), nueva = E3 && E3.zona() !== z;
   const cartel = () => { const c = $('ciZona'); c.querySelector('b').textContent = ZONAS[z].nombre; c.querySelector('small').textContent = ZONAS[z].sub; c.className = 'ci-zona ver'; setTimeout(() => { c.className = 'ci-zona'; }, 2600); };
   if (sigue) {
@@ -205,7 +205,7 @@ async function finalizar(directo = false) {
 }
 
 /* ══════════ Arranque y reanudar ══════════ */
-if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); nivel = M.crearNivel(respondidas.size, N); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
+if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); nivel = M.crearNivel(respondidas.size, N, semilla, ritmo); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
 else if (st.fase === 'fin') { ec = structuredClone(st.ec); finalizar(true); }
 else correr();
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ci = { M, E3, pedir, get c() { return corredor; }, get ec() { return ec; }, get nivel() { return nivel; }, get fase() { return fase; }, get llegadaT() { return llegadaT; }, get N() { return N; }, sesion, respondidas };   /* solo pruebas */

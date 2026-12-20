@@ -30,3 +30,15 @@ node qa/probar.mjs 5        # página en 8770 + Firebase imitado en 8766 + banco
 ```
 Abrir `http://localhost:8770/?db=http://localhost:8766`. Pruebas: `node qa/motor-test.mjs` (todos los tramos se pueden pasar sin chocar) y `node qa/logica-test.mjs`.
 No está publicado. Para publicar, adaptar `scripts/publicar.sh` de la skill del kart a este repositorio y pedir permiso antes de cada subida.
+
+## Dificultad progresiva
+
+- La velocidad sube de 13 m/s a unos 24 m/s a lo largo de la evaluación y otros 2,5 m/s dentro de cada tramo.
+- El respiro entre patrones baja de 1,5 s a 0,75 s y cada patrón se aprieta a medida que sube la dificultad.
+- Los patrones exigentes (saltar y enseguida agacharse, zigzag de carritos, buses que vienen de frente a los dos lados, carrera sobre techos) se desbloquean por etapas y salen más seguido al final.
+- El orden sale de una semilla del código de la ADA: igual para todo el curso (ranking justo), distinto entre ADAs. Desde la mitad de la evaluación, vallas y cajas se intercambian al azar.
+- `node qa/motor-test.mjs` comprueba que todo tramo se pase sin chocar con 4 semillas y 3 ritmos, y también con una sola acción cada 0,35 s a la velocidad más alta; imprime la curva por tramo.
+
+## Personaje
+
+Un niño de unos 10 años: pelo castaño despeinado, chaqueta roja con capucha abierta sobre buzo gris, pantalón gris con basta doblada, zapatillas de lona y la mochila-alcancía. Hecho con piezas en código (`juego/corredor.js`); se revisa en `qa/personaje.html`.

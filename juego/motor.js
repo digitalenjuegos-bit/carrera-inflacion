@@ -3,7 +3,10 @@
    Se prueban con: node qa/motor-test.mjs
 
    El mundo se mide en metros recorridos (dist). Cada tramo va de una estación a la
-   siguiente y es igual para todos los estudiantes (no hay azar por persona).
+   siguiente. Va de fácil a difícil: sube la velocidad, se acortan los respiros y aparecen
+   patrones más exigentes, tanto de una estación a otra como dentro de cada tramo.
+   El orden de los patrones sale de una semilla de la ADA: es igual para todo el curso
+   (el ranking es justo), pero cambia entre evaluaciones.
    Nunca hay «fin del juego»: chocar cuesta poder de compra, no preguntas.
    ══════════════════════════════════════════════════════════════════════════ */
 export const CARRIL = 2.3;
@@ -31,39 +34,61 @@ const PATRONES = [
   { n: 2, largo: 52, o: [['bus', 1, 34, 'mov'], ['cajas', 0, 24], ['toldo', 2, 24]], m: [[0, 20, 7, 'arco']] },
   { n: 2, largo: 38, o: [['toldo', 0, 12], ['valla', 1, 12], ['carrito', 2, 12]], m: [[0, 7, 7, 'bajo']] },
   { n: 3, largo: 62, o: [['bus', 0, 8, 'rampa'], ['bus', 0, 24], ['carrito', 1, 14], ['bus', 2, 12], ['valla', 1, 34]], m: [[0, 9, 7, 'techo'], [0, 25, 7, 'techo']] },
-  { n: 3, largo: 58, o: [['bus', 0, 36, 'mov'], ['bus', 1, 36, 'mov'], ['valla', 2, 24], ['cajas', 2, 44]], m: [[2, 20, 7, 'arco'], [2, 32, 6]] }
+  { n: 3, largo: 58, o: [['bus', 0, 36, 'mov'], ['bus', 1, 36, 'mov'], ['valla', 2, 24], ['cajas', 2, 44]], m: [[2, 20, 7, 'arco'], [2, 32, 6]] },
+  /* Más exigentes: aparecen a medida que avanza la evaluación */
+  { n: 3, largo: 34, o: [['valla', 0, 6], ['valla', 1, 6], ['valla', 2, 6], ['toldo', 0, 24], ['toldo', 1, 24], ['toldo', 2, 24]], m: [[1, 3, 6, 'arco'], [1, 22, 5, 'bajo']] },
+  { n: 3, largo: 46, o: [['carrito', 0, 6], ['carrito', 1, 6], ['carrito', 1, 22], ['carrito', 2, 22], ['carrito', 0, 38], ['carrito', 1, 38]], m: [[2, 4, 5], [0, 20, 5], [2, 36, 5]] },
+  { n: 3, largo: 40, o: [['cajas', 1, 6], ['carrito', 0, 6], ['toldo', 2, 6], ['valla', 2, 20], ['carrito', 1, 20], ['cajas', 0, 34], ['toldo', 1, 34]], m: [[1, 3, 6, 'arco'], [2, 18, 5, 'arco'], [0, 32, 5, 'arco']] },
+  { n: 4, largo: 52, o: [['bus', 0, 8], ['bus', 2, 8], ['bus', 1, 44, 'mov'], ['valla', 1, 12], ['toldo', 1, 22]], m: [[1, 10, 5, 'arco'], [1, 20, 5, 'bajo']] },
+  { n: 4, largo: 58, o: [['bus', 1, 6, 'rampa'], ['bus', 1, 20], ['bus', 1, 35], ['valla', 0, 26], ['valla', 2, 26], ['toldo', 0, 42], ['toldo', 2, 42]], m: [[1, 7, 8, 'techo'], [1, 21, 8, 'techo'], [1, 36, 8, 'techo']] },
+  { n: 4, largo: 46, o: [['bus', 0, 34, 'mov'], ['bus', 2, 34, 'mov'], ['valla', 1, 8], ['toldo', 1, 22], ['cajas', 1, 36]], m: [[1, 6, 5, 'arco'], [1, 20, 5, 'bajo'], [1, 34, 5, 'arco']] }
 ];
+/* Dificultad 0–1 según cuánto va de la evaluación (av) y cuánto va del tramo (u) */
+export const dificultad = (av, u) => Math.min(1, av * 0.85 + u * 0.2);
+/* Semilla de la evaluación: con la misma ADA, el mismo orden para todos */
+export function semillaDe(texto = '') { let h = 2166136261; for (const ch of String(texto)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
 
 /* tramo 0 = calentamiento (corto, enseña los controles); tramo k = después de la pregunta k */
-export function crearNivel(tramo, total) {
-  const r = azar(9173 + tramo * 7717), obs = [], mon = [], pod = []; let dec = null;
+export function crearNivel(tramo, total, semilla = 0, ritmo = 1) {
+  const r = azar(9173 + tramo * 7717 + semilla), obs = [], mon = [], pod = []; let dec = null;
   const av = total ? tramo / total : 0;
-  const poner = (p, d, esp) => {
+  /* esc estira o encoge el patrón: a más velocidad, más metros, pero menos tiempo para reaccionar */
+  const poner = (p, d, esp, esc) => {
     const c = x => esp ? 2 - x : x;
-    p.o.forEach(([tipo, l, m, x]) => obs.push({ id: obs.length, tipo, carril: c(l), d: d + m, largo: TIPOS[tipo].largo, rampa: x === 'rampa', mov: x === 'mov' }));
+    const cambio = av > 0.3 ? r() : 1;   /* variantes: valla↔cajas para que no se memorice */
+    p.o.forEach(([tipo, l, m, x]) => { const t = cambio < 0.5 && (tipo === 'valla' || tipo === 'cajas') ? (tipo === 'valla' ? 'cajas' : 'valla') : tipo;
+      obs.push({ id: obs.length, tipo: t, carril: c(l), d: d + m * esc, largo: TIPOS[t].largo, rampa: x === 'rampa', mov: x === 'mov' }); });
     p.m.forEach(([l, m, n, f]) => { for (let k = 0; k < n; k++) {
       const u = n > 1 ? k / (n - 1) : 0;
       const y = f === 'techo' ? TIPOS.bus.alto + 0.8 : f === 'bajo' ? 0.45 : f === 'arco' ? 0.8 + Math.sin(u * Math.PI) * 1.35 : 0.8;
-      mon.push({ id: mon.length, carril: c(l), d: d + m + k * 1.5, y });
+      mon.push({ id: mon.length, carril: c(l), d: d + m * esc + k * 1.5, y });
     } });
   };
   let d = 45;
   if (tramo === 0) {
-    poner({ o: [['carrito', 1, 0]], m: [[0, -2, 6]] }, d, false); d += 42;
-    poner(PATRONES[1], d, false); d += 45;
-    poner(PATRONES[2], d, false); d += 50;
+    poner({ o: [['carrito', 1, 0]], m: [[0, -2, 6]] }, d, false, 1); d += 42;
+    poner(PATRONES[1], d, false, 1); d += 45;
+    poner(PATRONES[2], d, false, 1); d += 50;
     return { obs, mon, pod, dec, largo: d + 12 };
   }
-  const fin = 330, tope = av < 0.2 ? 2 : 3; let ultimo = -1, poderes = 0;
-  while (d < fin - 55) {
+  const fin = Math.round(330 + 190 * av), tope = av < 0.15 ? 1 : av < 0.35 ? 2 : av < 0.6 ? 3 : 4, piso = Math.max(1, tope - 2);
+  let ultimo = -1, poderes = 0;
+  while (d < fin - 50) {
     if (!dec && d > 120) {
       for (let l = 0; l < 3; l++) for (let k = 0; k < 4; k++) mon.push({ id: mon.length, carril: l, d: d + 4 + k * 1.5, y: 0.8 });
       dec = { d: d + 26 }; d += 46; continue;
     }
-    const posibles = PATRONES.map((p, i) => i).filter(i => PATRONES[i].n <= tope && i !== ultimo);
-    const i = posibles[Math.floor(r() * posibles.length)], p = PATRONES[i]; ultimo = i;
-    poner(p, d, r() < 0.5); d += p.largo;
-    if (poderes < 2 && (poderes === 0 || d > 220)) { pod.push({ id: pod.length, tipo: (tramo + poderes) % 2 ? 'subsidio' : 'tasa', carril: Math.floor(r() * 3), d: d + 1, y: 1 }); poderes++; d += 8; }
+    const D = dificultad(av, d / fin), v = velocidadBase(tramo, total, d, ritmo);
+    const posibles = PATRONES.map((p, i) => i).filter(i => PATRONES[i].n <= tope && PATRONES[i].n >= piso && i !== ultimo);
+    /* los patrones del techo de dificultad salen más seguido al final */
+    const peso = i => PATRONES[i].n === tope ? 1 + 2 * D : 1, total_ = posibles.reduce((a, i) => a + peso(i), 0);
+    let x = r() * total_, i = posibles[0]; for (const k of posibles) { x -= peso(k); if (x <= 0) { i = k; break; } }
+    const p = PATRONES[i]; ultimo = i;
+    const esc = Math.max(0.9, (v / 15) * (1.05 - 0.22 * D));
+    const extension = Math.max(...p.o.map(([t, , m]) => m * esc + TIPOS[t].largo));
+    poner(p, d, r() < 0.5, esc);
+    d += extension + v * (1.5 - 0.75 * D);   /* respiro entre patrones: de 1,5 s a 0,75 s */
+    if (poderes < 2 && (poderes === 0 || d > 220)) { pod.push({ id: pod.length, tipo: (tramo + poderes) % 2 ? 'subsidio' : 'tasa', carril: Math.floor(r() * 3), d: d - v * 0.4, y: 1 }); poderes++; }
   }
   return { obs, mon, pod, dec, largo: Math.max(fin, d + 22) };
 }
@@ -90,7 +115,7 @@ export function premiar(e, ok) { e.ipc = Math.max(90, e.ipc + (ok ? -4 : 4)); e.
 
 /* ══════════ Corredor y simulación ══════════ */
 export const nuevoCorredor = () => ({ dist: 0, carril: 1, previo: 1, x: 0, y: 0, vy: 0, enSuelo: true, agacha: 0, freno: 1, inmune: 0, ola: 0, iman: 0, tasa: 0, quiere: null, coyote: 0 });
-export const velocidadBase = (tramo, total, dist, ritmo = 1) => (12.5 + 5 * (total ? tramo / total : 0) + Math.min(1.5, dist / 220)) * ritmo;
+export const velocidadBase = (tramo, total, dist, ritmo = 1) => (13 + 9 * (total ? tramo / total : 0) + Math.min(2.5, dist / 140)) * ritmo;   /* de 13 m/s a unos 24 m/s */
 export const relativo = (o, dist) => (o.d - dist) * (o.mov ? MOV : 1);
 const xDe = l => (l - 1) * CARRIL;
 

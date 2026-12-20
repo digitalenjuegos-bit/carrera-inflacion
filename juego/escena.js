@@ -156,6 +156,8 @@ export function crearEscena(canvas) {
     /* Partículas */
     for (let i = 0; i < NP; i++) { const p = pv[i]; if (p.v > 0) { p.v -= dt; p.vy -= 11 * p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; D.position.set(p.x, p.y, p.z); D.rotation.set(t * 5 + i, i, 0); D.scale.setScalar(Math.max(0, p.v) * 1.8); } else D.scale.setScalar(0); D.updateMatrix(); parts.setMatrixAt(i, D.matrix); } parts.instanceMatrix.needsUpdate = true;
 
+    dibujarCompaneros(v.portada ? null : v.companeros, t);
+
     /* Cámara */
     const vert = camera.aspect < 1, k = Math.min(1, dt * 7); let cx, cy, cz, mx, my, mz;
     if (v.portada) { const a = 0.42 + Math.sin(t * 0.25) * 0.14; cx = vert ? 0.5 : 0.2 - a * 1.4; cy = 1.5; cz = vert ? -5.4 : -4.1; mx = vert ? 0.2 : 1.25; my = vert ? 0.1 : 1.25; mz = 1.5; }
@@ -172,6 +174,34 @@ export function crearEscena(canvas) {
       for (const [a, b] of [['x', cx], ['y', cy], ['z', cz], ['mx', mx], ['my', my], ['mz', mz]]) cam[a] += (b - cam[a]) * (f ?? (a === 'y' || a === 'my' ? k * 0.8 : Math.min(1, k * 1.4))); }
     const s = (v.sacudir || 0) * 0.35; camera.position.set(cam.x + Math.sin(t * 61) * s, cam.y + Math.sin(t * 47) * s, cam.z); camera.lookAt(cam.mx, cam.my, cam.mz); relleno.position.set(camera.position.x, camera.position.y + 2, camera.position.z); relleno.target.position.set(c.x, 1, 0);   /* el relleno sale de la cámara: el corredor se lee de frente y de espalda */
     R.render(scene, camera);
+  }
+  /* Compañeros de la sala: siluetas translúcidas (formas compartidas, sin sombra) con su nombre encima */
+  const FANT = [], gCuerpo = new THREE.CapsuleGeometry(0.27, 0.5, 4, 10), gCabeza = new THREE.SphereGeometry(0.27, 14, 10), gPierna = new THREE.CapsuleGeometry(0.1, 0.42, 3, 6);
+  gPierna.translate(0, -0.26, 0);
+  function fantasma() {
+    const mat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.55, depthWrite: false, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.15 });
+    const g = new THREE.Group(), cuerpo = new THREE.Mesh(gCuerpo, mat), cabeza = new THREE.Mesh(gCabeza, mat), p0 = new THREE.Mesh(gPierna, mat), p1 = new THREE.Mesh(gPierna, mat);
+    cuerpo.position.y = 1.05; cabeza.position.y = 1.72; p0.position.set(-0.12, 0.66, 0); p1.position.set(0.12, 0.66, 0); g.add(cuerpo, cabeza, p0, p1);
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+    const nombre = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false })); nombre.scale.set(1.6, 0.4, 1); nombre.position.y = 2.35; g.add(nombre);
+    g.visible = false; scene.add(g);
+    return { g, mat, p0, p1, cv, tx, quien: '' };
+  }
+  function pintarNombre(f, texto, color) {
+    const x = f.cv.getContext('2d'); x.clearRect(0, 0, 256, 64); x.font = '800 30px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const w = Math.min(250, x.measureText(texto).width + 28); x.fillStyle = 'rgba(20,35,61,.72)'; x.beginPath(); x.roundRect(128 - w / 2, 8, w, 48, 22); x.fill();
+    x.fillStyle = color; x.fillText(texto, 128, 33); f.tx.needsUpdate = true;
+  }
+  function dibujarCompaneros(lista, t) {
+    lista = lista || [];
+    while (FANT.length < lista.length) FANT.push(fantasma());
+    FANT.forEach((f, i) => {
+      const c = lista[i]; f.g.visible = !!c; if (!c) return;
+      if (f.quien !== c.id) { f.quien = c.id; f.mat.color.set(c.color); f.mat.emissive.set(c.color); pintarNombre(f, c.nombre, '#ffffff'); }
+      const fase = t * 11 + i * 1.3, cerca = Math.max(0, Math.min(1, (c.rel + 6) / 3, 0.25 + Math.abs(c.rel) / 2.5));   /* se desvanece encima del jugador y al quedar atrás */
+      f.g.position.set(c.x, Math.abs(Math.sin(fase)) * 0.12, -c.rel); f.mat.opacity = 0.55 * cerca;
+      f.p0.rotation.x = Math.sin(fase) * 0.8; f.p1.rotation.x = -Math.sin(fase) * 0.8;
+    });
   }
   function mezclar(a, b, t) { return a + (b - a) * t; }
   function limpiar() { for (const [, g] of usados) soltar(g); usados.clear(); volando.length = 0; }

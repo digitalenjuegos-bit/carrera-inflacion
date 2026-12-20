@@ -50,3 +50,6 @@ body.en-final #ciEscena { display: none; } #final { position: relative; z-index:
 
 /* Fundido corto al cambiar de zona sin parar la carrera */
 .ci-fundido { position: absolute; inset: 0; background: #fff3e2; opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 1; } .ci-fundido.ver { opacity: 1; }
+/* Sala en línea: puesto en la sala, a la derecha bajo los botones */
+.sala-chip { left: auto; right: 14px; top: 70px; background: rgba(20,35,61,.78); color: #fff; } .sala-chip li.yo { color: #ffd23f; }
+@media (max-width: 640px) { .sala-chip { right: 10px; top: 118px; } }

@@ -16,6 +16,7 @@ export const JUEGO = {
   maxPreguntas: 20,
   palabraJugador: 'corredor',
   palabraJugadores: 'corredores',
+  sala: { unidad: ' m' },               /* sala en línea (base/sala.js): puntos = metros recorridos; llegada = segundos desde la salida */
   /* Desempate después de los aciertos ocultos: poder de compra al llegar, luego menos tropiezos */
   metricas: [
     { clave: 'respuesta', etiqueta: 'Tiempo de respuesta', formato: 'tiempo', orden: 'asc' },   /* solo de los aciertos; nunca toca la nota */

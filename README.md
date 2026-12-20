@@ -33,9 +33,9 @@ No está publicado. Para publicar, adaptar `scripts/publicar.sh` de la skill del
 
 ## Dificultad progresiva
 
-- La velocidad sube de 13 m/s a unos 24 m/s a lo largo de la evaluación y otros 2,5 m/s dentro de cada tramo.
-- El respiro entre patrones baja de 1,5 s a 0,75 s y cada patrón se aprieta a medida que sube la dificultad.
-- Los patrones exigentes (saltar y enseguida agacharse, zigzag de carritos, buses que vienen de frente a los dos lados, carrera sobre techos) se desbloquean por etapas y salen más seguido al final.
+- La velocidad sube de 13 m/s a unos 27 m/s: entre tramos y también dentro de cada tramo (hasta 4,5 m/s más, cada vez más despacio).
+- El respiro entre patrones baja de 1,5 s a 0,65 s; los buses que vienen de frente llegan cada vez más rápido (de 1,4 a 2,3 veces) y cada patrón se aprieta a medida que sube la dificultad.
+- Los patrones exigentes (saltar y enseguida agacharse, zigzag de carritos, buses que vienen de frente a los dos lados, carrera sobre techos) se desbloquean por etapas y salen más seguido al final. En el último quinto aparecen encadenados de nivel 5 (valla, toldo y cajas en fila entre dos buses que vienen de frente; zigzag largo de carritos; techo de bus y bajada con buses en contra).
 - El orden sale de una semilla del código de la ADA: igual para todo el curso (ranking justo), distinto entre ADAs. Desde la mitad de la evaluación, vallas y cajas se intercambian al azar.
 - `node qa/motor-test.mjs` comprueba que todo tramo se pase sin chocar con 4 semillas y 3 ritmos, y también con una sola acción cada 0,35 s a la velocidad más alta; imprime la curva por tramo.
 
@@ -48,3 +48,12 @@ Cada pieza se arma con formas simples, Blender las funde en una superficie suave
 Las piezas se llaman `<articulación>__<material>__n` y `juego/corredor.js` las pega a la articulación del mismo nombre, así que la animación por fórmulas sigue igual. Si el archivo no carga, queda el niño armado en código.
 Lecciones: las esferas deben tener los polos cerrados y las formas sus caras hacia afuera (si no, el remallado deja hoyos), y los mechones necesitan muchas gotas juntas (con pocas, vistos de punta parecen anillos).
 Se revisa en `qa/personaje.html` (con `?codigo` muestra el respaldo en código).
+
+## Sala en línea
+
+La misma sala de la base (`base/sala.js`, `sala.html`; el docente la abre con el botón SALA EN LÍNEA del panel). Todo el curso espera en una lista y sale a la vez con 3-2-1.
+- Todos corren el mismo recorrido (misma ADA, misma semilla). Cada compañero que va en el mismo tramo se ve en la calle como una silueta translúcida de color con su nombre: no choca ni estorba. Se dibujan hasta 5, los más cercanos.
+- Puesto: primero quien llega a la meta (segundos desde su propia salida); entre los que siguen corriendo, más metros recorridos.
+- Datos que envía: `lugar` = tramo, `dx` = metro del tramo, `dy` = posición lateral, `puntos` = metros totales.
+- La sala nunca toca la nota. Si el docente cierra la sala, quien respondió todo recibe su nota; a los demás se les guarda el avance sin nota.
+- Prueba: servidor falso, abrir `sala.html`, y los compañeros simulados de `qa/` (no se publican).

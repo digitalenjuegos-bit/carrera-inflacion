@@ -1,0 +1,181 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Carrera contra la Inflación — corredor 3D de tres carriles, diseño propio.
+   Tramo 0 (calentamiento) → pregunta 1 → tramo 1 → … → pregunta N → tramo N → META.
+   Todos responden las N preguntas: no existe «perder». La nota sale solo de los aciertos.
+   Se reanuda desde la última estación (el tramo empieza de nuevo con la economía guardada).
+   ══════════════════════════════════════════════════════════════════════════ */
+import { iniciarEvaluacion } from '../base/estudiante.js';
+import { crearVelocidad } from '../base/velocidad.js';
+import * as M from './motor.js';
+import { crearEscena } from './escena.js';
+import { ZONAS, zonaDe } from './zonas.js';
+import { sonar, musica, alternarMudo, estaMudo } from './sonido.js';
+
+const $ = id => document.getElementById(id);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const canvas = $('ciEscena'), t0 = performance.now(), E3 = crearEscena(canvas); window.__tEscena = Math.round(performance.now() - t0);
+if (!E3) document.body.insertAdjacentHTML('afterbegin', '<p class="ev-card" style="position:relative;z-index:9">Este equipo no puede mostrar gráficos 3D. Prueba con otro navegador o computador.</p>');
+
+/* ══════════ Estado de pantalla ══════════ */
+let fase = 'portada', corredor = M.nuevoCorredor(), nivel = null, ec = M.economiaInicial(), recorrido = 0, sacudir = 0, pausado = false, docente = false, entradas = [], tiempoMs = 0, ultimo = performance.now(), acum = 0;
+let sesion = null, N = 1, ritmo = 1, st = null, vel = null; const respondidas = new Set();
+const PASO = 1 / 60;
+
+function cuadro(ahora) {
+  requestAnimationFrame(cuadro);
+  const dt = Math.min(0.1, (ahora - ultimo) / 1000); ultimo = ahora; if (!E3 || fase === 'fin') return;
+  const parado = pausado || docente || document.hidden;
+  if (!parado) {
+    if (fase === 'portada') { recorrido += 9 * dt; corredor.vel = 10; }
+    if (fase === 'corre') { acum += dt; while (acum >= PASO && fase === 'corre') { acum -= PASO; simular(); } }
+    sacudir = Math.max(0, sacudir - dt * 2);
+  }
+  E3.dibujar({ dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'estacion' || fase === 'cuenta', estacion: fase === 'estacion', escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  if (fase === 'corre') { hud(); medir(dt); }
+}
+/* Si el equipo va lento, baja la calidad sola */
+let mt = 0, mn = 0; function medir(dt) { if (pausado || docente) return; mt += dt; mn++; if (mt > 3) { if (mn / mt < 30) E3.aliviar(); mt = mn = 0; } }
+
+function simular() {
+  const antes = corredor.dist, ev = M.paso(corredor, ec, nivel, PASO, entradas.shift() || null, { tramo: respondidas.size, total: N, ritmo });
+  recorrido += corredor.dist - antes; tiempoMs += PASO * 1000; const y = corredor.y + 1;
+  if (reto && reto.id === 'techo' && corredor.enSuelo && corredor.y > 2) cumplir();
+  for (const v of ev) {
+    if (v.t === 'moneda') { sonar.moneda(); if (reto && reto.id === 'monedas' && ++reto.n >= reto.meta) cumplir(); }
+    else if (v.t === 'salto') sonar.salto(); else if (v.t === 'agacha') sonar.agacha(); else if (v.t === 'lado') sonar.lado(); else if (v.t === 'cae' && v.fuerte) { sonar.cae(); E3.chispas(corredor.x, corredor.y + 0.1, 0, '#d9c3a4', 6, 0.5); }
+    else if (v.t === 'choque') { sonar.choque(); sacudir = 1; E3.chispas(corredor.x, y, -0.4, '#ffffff', 14); avisar(`Tropezaste con ${COMO[v.o.tipo][0]}: ${COMO[v.o.tipo][1]()}. Los precios suben 3 puntos.`, 'malo', 2800); if (reto && reto.id === 'limpio') reto.fallo = true; }
+    else if (v.t === 'roce') { sonar.roce(); sacudir = 0.4; }
+    else if (v.t === 'escudo') { sonar.escudo(); E3.chispas(corredor.x, y, -0.3, '#8fe3ff', 18); avisar('Tu escudo absorbió el golpe.'); }
+    else if (v.t === 'alcanzado') { sonar.alcanzado(); sacudir = 1; E3.chispas(corredor.x, y, 0.4, '#a855f7', 26); avisar('¡Te alcanzó la ola! Los precios suben 8 puntos: las mismas monedas compran menos.', 'malo', 3200); }
+    else if (v.t === 'poder') { sonar.poder(); E3.chispas(corredor.x, y, -0.4, '#7fe9ff', 14); avisar(v.tipo === 'subsidio' ? 'Subsidio: las monedas vienen a ti.' : 'Sube la tasa de interés: los precios se detienen.', 'bueno'); if (reto && reto.id === 'poder') cumplir(); }
+    else if (v.t === 'decision') { sonar.decision(); const r = v.r; avisar({ ahorro: `Ahorras ${r.monto} monedas. Renuncias a la ganancia de invertir.`, inversion: `Inviertes ${r.monto} monedas. Si no chocas, ganas 40 %.`, gasto: 'Compras un escudo. Renuncias a que esas 20 monedas crezcan.', sinfondos: 'No te alcanza para el escudo: cuesta 20 monedas.' }[r.tipo], '', 3000); }
+    else if (v.t === 'estacion') llegar();
+  }
+}
+
+/* Qué te hizo tropezar y cómo se pasa: los jugadores piden saber por qué perdieron */
+const tactil = () => matchMedia('(pointer: coarse)').matches;
+const COMO = { valla: ['la valla', () => tactil() ? 'desliza hacia arriba para saltarla' : 'salta con ↑ o Espacio'], cajas: ['las cajas', () => tactil() ? 'desliza hacia arriba para saltarlas' : 'salta con ↑ o Espacio'],
+  toldo: ['el toldo', () => tactil() ? 'desliza hacia abajo para pasar agachado' : 'agáchate con ↓'], carrito: ['el carrito', () => 'cambia de carril antes de llegar'], bus: ['el bus', () => 'cambia de carril o sube por su rampa'] };
+
+/* ══════════ Reto del tramo: una meta corta y distinta en cada tramo, con un bono de monedas (no toca la nota) ══════════ */
+const BONO = 15; let reto = null;
+function retoDe(tramo, nv) {
+  if (tramo === 0) return null;
+  const lista = [{ id: 'monedas', meta: Math.round(nv.mon.length * 0.55), texto: m => `Junta ${m} monedas` }, { id: 'limpio', texto: () => 'Llega sin tropezar' }];
+  if (nv.pod.length) lista.push({ id: 'poder', texto: () => 'Toma una ayuda: 🧲 o %' });
+  if (nv.obs.some(o => o.tipo === 'bus' && o.rampa)) lista.push({ id: 'techo', texto: () => 'Corre sobre el techo de un bus' });
+  const orden = ['monedas', 'poder', 'limpio', 'techo'];   /* rota: cada tramo pide algo distinto */
+  for (let k = 0; k < 4; k++) { const r = lista.find(x => x.id === orden[(tramo - 1 + k) % 4]); if (r) return { ...r, n: 0, ok: false, fallo: false }; }
+  return null;
+}
+const textoReto = () => reto.ok ? '✔ Reto cumplido' : reto.fallo ? '✖ Reto perdido' : '🎯 ' + reto.texto(reto.meta) + (reto.id === 'monedas' ? ` (${reto.n}/${reto.meta})` : '');
+function cumplir() { if (!reto || reto.ok || reto.fallo) return; reto.ok = true; sonar.poder(); E3.chispas(corredor.x, corredor.y + 1.6, -0.2, '#ffd23f', 22); avisar(`¡Reto cumplido! Ganas ${BONO} monedas de bono al llegar.`, 'bueno', 2600); }
+
+/* ══════════ HUD ══════════ */
+let prev = {};
+const pon = (id, v) => { if (prev[id] !== v) { prev[id] = v; $(id).textContent = v; } };
+function hud() {
+  pon('ciReal', M.ingresoReal(ec)); pon('ciMon', ec.monedas + (ec.apartado ? ec.apartado.monto : 0)); pon('ciIpc', Math.round(ec.ipc));
+  $('ciIpc').parentNode.className = 'ci-caja ci-ipc ' + (corredor.tasa > 0 ? 'fijo' : ec.ipc > 115 ? 'sube' : '');
+  const k = respondidas.size; pon('ciTramo', fase === 'estacion' ? `Estación ${k + 1} de ${N}` : fase === 'cuenta' ? ZONAS[zonaDe(k, N)].nombre : k >= N ? 'Último tramo: ¡a la meta!' : k === 0 ? 'Calentamiento' : `Hacia la estación ${k + 1} de ${N}`);
+  $('ciAv').style.transform = `scaleX(${nivel ? Math.min(1, corredor.dist / nivel.largo) : 0})`;
+  const o = corredor.ola; $('ciOla').classList.toggle('ver', o > 12); $('ciOla').querySelector('i').style.transform = `scaleX(${o / 100})`; $('ciVelo').style.opacity = Math.max(0, (o - 45) / 70);
+  const p = [reto && textoReto(), ec.turbo > 0 && `Monedas dobles ${Math.ceil(ec.turbo)} s`, corredor.iman > 0 && `🧲 Subsidio ${Math.ceil(corredor.iman)} s`, corredor.tasa > 0 && `% Tasa de interés ${Math.ceil(corredor.tasa)} s`, ec.escudo && 'Escudo listo', ec.apartado && (ec.apartado.tipo === 'ahorro' ? `Ahorrando ${ec.apartado.monto}` : ec.apartado.limpio ? `Invirtiendo ${ec.apartado.monto}` : `Inversión en pérdida ${ec.apartado.monto}`)].filter(Boolean).join('|');
+  if (prev.p !== p) { prev.p = p; $('ciPoderes').replaceChildren(...(p ? p.split('|') : []).map(x => el('span', null, x))); }
+}
+function avisar(t, c = '', ms = 2200) { const a = $('ciAviso'); a.textContent = t; a.className = 'ci-aviso ver ' + c; clearTimeout(avisar.h); avisar.h = setTimeout(() => { a.className = 'ci-aviso ' + c; }, ms); }
+
+/* ══════════ Controles ══════════ */
+const pedir = a => { if (fase === 'corre' && !pausado && !docente && entradas.length < 3) entradas.push(a); };
+const TECLAS = { ArrowLeft: 'izq', KeyA: 'izq', ArrowRight: 'der', KeyD: 'der', ArrowUp: 'salta', KeyW: 'salta', Space: 'salta', ArrowDown: 'agacha', KeyS: 'agacha' };
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (fase === 'corre') pausar(!pausado); return; }
+  if (fase === 'corre' && TECLAS[e.code] && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (!e.repeat) pedir(TECLAS[e.code]); }
+  else if (fase === 'estacion' && !e.repeat && !docente && /^[1-4]$/.test(e.key)) { const b = $('ciCard').querySelectorAll('.ci-op')[+e.key - 1]; if (b && !b.disabled) b.click(); }
+});
+let toque = null;
+canvas.addEventListener('pointerdown', e => { toque = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+canvas.addEventListener('pointermove', e => { if (!toque || toque.id !== e.pointerId) return; const dx = e.clientX - toque.x, dy = e.clientY - toque.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(18, Math.min(innerWidth, innerHeight) * 0.045)) return; pedir(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'izq' : 'der') : dy < 0 ? 'salta' : 'agacha'); toque.x = e.clientX; toque.y = e.clientY; });   /* sin levantar el dedo se puede encadenar otro gesto */
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { toque = null; });
+
+let reanudo = 0;
+function pausar(si) {   /* al volver de la pausa hay 3-2-1: nadie choca en el primer cuadro */
+  if (fase !== 'corre') return;
+  if (si) { reanudo++; $('ciCuenta').textContent = ''; if (pausado && !$('ciCapa').hidden) return; pausado = true; musica(false); $('ciPausa').textContent = '▶';
+    const b = el('button', 'ev-btn verde grande', 'Continuar'); b.type = 'button'; b.onclick = () => pausar(false); $('ciCard').replaceChildren(el('h2', null, 'Pausa'), ...(reto ? [el('p', 'ci-liq', textoReto())] : []), b); $('ciCapa').hidden = false; b.focus(); return; }
+  if (!pausado || $('ciCapa').hidden) return; $('ciCapa').hidden = true; const k = ++reanudo;
+  (async () => { for (const x of ['3', '2', '1']) { if (k !== reanudo) return; $('ciCuenta').textContent = x; sonar.cuenta(false); await new Promise(r => setTimeout(r, 380)); }
+    if (k !== reanudo) return; $('ciCuenta').textContent = ''; pausado = false; ultimo = performance.now(); entradas = []; musica(true); $('ciPausa').textContent = '⏸'; })();
+}
+$('ciPausa').onclick = e => { e.currentTarget.blur(); pausar(!pausado); };
+const icono = () => { $('ciMudo').textContent = estaMudo() ? '🔇' : '🔊'; }; icono(); $('ciMudo').onclick = e => { alternarMudo(); icono(); e.currentTarget.blur(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(true); }); addEventListener('blur', () => pausar(true));
+$('ciComo').onclick = () => { $('ciComoCapa').hidden = false; }; $('ciComoCerrar').onclick = () => { $('ciComoCapa').hidden = true; };
+
+requestAnimationFrame(cuadro);
+
+/* ══════════ Evaluación (la base) ══════════ */
+sesion = await iniciarEvaluacion({
+  raiz: $('inicio'),
+  reglasExtra: 'La carrera se detiene en cada pregunta. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
+  alAbrirDocente: () => { docente = true; musica(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
+});
+N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; sesion.respondidas.forEach(a => respondidas.add(a.pos));
+st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoMs: 0, premiada: null }, sesion.estadoGuardado || {}); tiempoMs = st.tiempoMs;
+const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
+vel = crearVelocidad({ sesion, st, guardar });
+$('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false;
+
+const espera = ms => new Promise(r => setTimeout(r, ms));
+async function correr() {
+  nivel = M.crearNivel(respondidas.size, N); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado'); fase = 'cuenta';
+  const z = zonaDe(respondidas.size, N), nueva = E3 && E3.zona() !== z; if (E3) E3.ponerZona(z); hud();
+  if (nueva && respondidas.size) { const c = $('ciZona'); c.querySelector('b').textContent = ZONAS[z].nombre; c.querySelector('small').textContent = ZONAS[z].sub; c.className = 'ci-zona ver'; setTimeout(() => { c.className = 'ci-zona'; }, 2600); await espera(1300); }
+  for (const x of ['3', '2', '1']) { while (docente || document.hidden) await espera(200); $('ciCuenta').textContent = x; sonar.cuenta(false); await espera(respondidas.size ? 420 : 620); }
+  $('ciCuenta').textContent = ''; sonar.cuenta(true); fase = 'corre'; ultimo = performance.now(); musica(true);
+  if (!document.hasFocus()) pausar(true);
+  if (reto) avisar(`Reto del tramo: ${reto.texto(reto.meta)}. Premio: ${BONO} monedas.`, '', 3200);
+  if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; }
+}
+let guias = []; setInterval(() => { if (fase === 'corre' && guias.length && corredor.dist > guias[0][0]) avisar(guias.shift()[1], '', 2400); }, 120);
+
+function llegar() {
+  musica(false); sonar.estacion(); if (reto && reto.id === 'limpio' && !reto.fallo) reto.ok = true; st.bono = reto && reto.ok ? BONO : 0; ec.monedas += st.bono; reto = null; st.liq = M.liquidar(ec); st.ec = structuredClone(ec); st.ec.turbo = 0; st.tiempoMs = tiempoMs;
+  if (respondidas.size >= N) return finalizar();
+  abrirEstacion();
+}
+function abrirEstacion() {
+  const p = sesion.preguntas.find(x => !respondidas.has(x.pos)); if (!p) { st.fase = 'corre'; return correr(); }
+  fase = 'estacion'; st.fase = 'estacion'; st.qPos = p.pos; guardar(); hud(); $('ciOla').classList.remove('ver'); $('ciVelo').style.opacity = 0;
+  const ops = el('div', 'ci-ops'), bs = p.options.map((o, i) => { const b = el('button', 'ci-op'); b.type = 'button'; b.append(el('b', null, 'ABCD'[i]), el('span', null, o)); b.onclick = () => responder(p, i, bs); ops.append(b); return b; });
+  const liq = st.liq, hijos = [vel.reloj(p.pos), el('h2', null, `Estación ${respondidas.size + 1} de ${N}`)];
+  if (liq && liq.monto) hijos.push(el('p', 'ci-liq', liq.tipo === 'ahorro' ? `Tu ahorro de ${liq.monto} monedas vuelve con 10 % de interés: ${liq.vuelve}.` : liq.limpio ? `Tu inversión de ${liq.monto} rindió 40 %: recibes ${liq.vuelve}.` : `Chocaste y tu inversión de ${liq.monto} perdió 20 %: recibes ${liq.vuelve}.`));
+  if (st.bono) hijos.push(el('p', 'ci-liq', `Cumpliste el reto del tramo: recibes un bono de ${st.bono} monedas.`));
+  hijos.push(el('p', 'ci-q', p.q), ops);
+  setTimeout(() => { if (fase !== 'estacion') return; $('ciCard').replaceChildren(...hijos); $('ciCapa').classList.add('lado'); $('ciCapa').hidden = false; $('ciCard').scrollTop = 0;
+    bs.forEach(b => { b.disabled = true; }); setTimeout(() => bs.forEach(b => { if (!respondidas.has(p.pos)) b.disabled = false; }), 1000); }, 700);   /* un segundo para leer: un toque o tecla perdida no responde */
+}
+function responder(p, i, bs) {
+  if (respondidas.has(p.pos)) return;
+  const r = vel.contar(() => sesion.responder(p.pos, i)); respondidas.add(p.pos);
+  M.premiar(st.ec, r.ok); st.liq = null; st.bono = 0; st.fase = 'corre'; ec = structuredClone(st.ec); guardar(); hud(); (r.ok ? sonar.acierto : sonar.fallo)();
+  bs.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
+  const card = $('ciCard'); card.append(el('p', 'ci-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? 'Correcto. Los precios bajan 4 puntos y tus monedas valen doble por 8 segundos.' : `La respuesta correcta es la ${'ABCD'[r.correctaIdx]}. Los precios suben 4 puntos.`));
+  if (r.explicacion) card.append(el('p', 'ci-exp', r.explicacion.replace(/\*\*/g, '')));
+  const b = el('button', 'ev-btn verde grande', respondidas.size >= N ? 'Correr a la meta' : 'Seguir corriendo'); b.type = 'button'; b.onclick = () => { b.disabled = true; correr(); }; card.append(b); b.focus({ preventScroll: true }); card.scrollTop = card.scrollHeight;
+}
+async function finalizar() {
+  if (fase === 'fin') return; st.fase = 'fin'; guardar(); fase = 'fin'; const real = M.ingresoReal(ec), sg = Math.round(tiempoMs / 1000), t = Math.floor(sg / 60) + ':' + String(sg % 60).padStart(2, '0');
+  const res = await sesion.terminar({ metricas: { ...vel.metrica(), real, choques: ec.choques, timeMs: Math.round(tiempoMs) } });
+  $('juego').hidden = true; document.body.classList.add('en-final'); scrollTo(0, 0);
+  sesion.mostrarResumen($('final'), res, { titulo: '¡LLEGASTE A LA META!', subtitulo: `Juntaste ${ec.monedas} monedas, pero con el índice de precios en ${Math.round(ec.ipc)} compran lo que antes compraban ${real}.`,
+    datos: [[real, 'Ingreso real'], [ec.choques, 'Tropiezos'], vel.activa ? [vel.texto(), 'Tiempo de respuesta'] : [t, 'Tiempo']],
+    extras: [...(vel.activa ? [['Tiempo de respuesta (aciertos)', vel.texto()]] : []), ['Ingreso nominal', ec.monedas + ' monedas'], ['Índice de precios final', Math.round(ec.ipc)], ['Ingreso real', real], ['Tropiezos', ec.choques], ['Tiempo corriendo', t]] });
+}
+
+/* ══════════ Arranque y reanudar ══════════ */
+if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); nivel = M.crearNivel(respondidas.size, N); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
+else if (st.fase === 'fin') { ec = structuredClone(st.ec); finalizar(); }
+else correr();
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ci = { M, E3, pedir, get c() { return corredor; }, get ec() { return ec; }, get nivel() { return nivel; }, get fase() { return fase; }, get N() { return N; }, sesion, respondidas };   /* solo pruebas */

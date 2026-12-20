@@ -1,0 +1,32 @@
+# Carrera contra la Inflación
+
+Corredor 3D de tres carriles por cuatro zonas de una ciudad junto al río (diseño propio, todo hecho con código: sin modelos, imágenes ni música ajenas). Usa la base de evaluación de `base-juegos-economia`; de la base solo cambia `base/config.js`.
+
+## Zonas
+La tarde avanza con la carrera: **El Malecón** (tarde dorada) → **Barrio Las Peñas** (atardecer: casas de madera en terrazas y escalinata numerada) → **La Bahía** (anochecer: calle comercial con lonas, letreros, puestos y gente) → **El Malecón de noche** (guirnaldas, ventanas encendidas, estrellas y luna). La zona depende del tramo (`zonaDe` en `juego/zonas.js`): con cualquier número de preguntas se reparten a lo largo de la partida, y se cambia durante la parada en la estación, con un cartel al entrar. Todo es estilizado: ningún edificio real copiado ni marcas.
+
+## Mejoras tomadas de las quejas de jugadores del género (dic. 2026)
+- Controles que no responden: el salto pedido un poco antes de caer se guarda 0,22 s; hay un instante extra para saltar al terminar el techo de un bus; en pantalla táctil se pueden encadenar gestos sin levantar el dedo y el umbral del gesto se ajusta al tamaño de la pantalla.
+- Choques que se sienten injustos: la caja del corredor es más chica que su dibujo (de lado y de frente) y el salto sobre vallas y cajas tiene más margen.
+- No saber por qué perdiste: cada tropiezo dice con qué chocaste y cómo se pasa.
+- Volver de la pausa y chocar al instante: ahora hay 3-2-1 antes de seguir.
+- Mundo monótono: además de las cuatro zonas, cada tramo trae un reto distinto (juntar monedas, tomar una ayuda, llegar sin tropezar, correr sobre un bus) con un bono de 15 monedas. No toca la nota.
+
+## Cómo se juega
+Calentamiento → estación 1 (pregunta) → tramo → estación 2 → … → pregunta N → último tramo → META. La carrera se detiene en cada pregunta. Nadie «pierde»: chocar sube los precios y baja el ingreso real, pero nunca quita preguntas. Todos los tramos son iguales para todos los estudiantes.
+
+- **Ingreso nominal y real:** monedas ÷ índice de precios × 100. Los precios suben 0,22 puntos por segundo, 3 por tropiezo y 8 si te alcanza la ola. Acertar los baja 4 y da monedas dobles 8 s; fallar los sube 4.
+- **Decisión de cada tramo (un carril cada una):** ahorrar la mitad (+10 % en la estación), invertir la mitad (+40 % sin choques, −20 % si chocas) o gastar 20 en un escudo.
+- **Ayudas:** subsidio (imán de monedas) y tasa de interés (congela los precios y aleja la ola).
+- **Ranking:** aciertos (ocultos), tiempo de respuesta, ingreso real, menos tropiezos. Ajuste por ADA: «Ritmo de la carrera».
+- Al recargar se continúa desde la última estación (el tramo vuelve a empezar con la economía guardada).
+
+## Archivos
+`juego/motor.js` reglas puras · `juego/escena.js` dibujo 3D · `juego/piezas.js` casas, palmas, buses y obstáculos · `juego/zonas.js` cielo, luz, aceras, cuadras y fondo de cada zona · `juego/corredor.js` personaje y animación · `juego/sonido.js` sonido y música sintetizados · `juego/juego.js` une todo con la base.
+
+## Probar (nunca con el Firebase real)
+```
+node qa/probar.mjs 5        # página en 8770 + Firebase imitado en 8766 + banco y nombres ficticios (clave del panel: prueba-local)
+```
+Abrir `http://localhost:8770/?db=http://localhost:8766`. Pruebas: `node qa/motor-test.mjs` (todos los tramos se pueden pasar sin chocar) y `node qa/logica-test.mjs`.
+No está publicado. Para publicar, adaptar `scripts/publicar.sh` de la skill del kart a este repositorio y pedir permiso antes de cada subida.

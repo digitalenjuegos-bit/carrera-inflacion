@@ -1,0 +1,143 @@
+/* Firebase Realtime Database por REST (sin librerías).
+   Compartido entre juegos: bancos/, nominas/, nominas_activo, docente/claveHash.
+   Propio de este juego:   juegos/<JUEGO.id>/notas, avances, reinicios, ajustes, activa, curso_activo. */
+import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
+import { slugify } from './logic.js';
+
+export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
+  { ranking: 'visible', open: true, questions: null, segundo: true },
+  Object.fromEntries((JUEGO.ajustesExtra || []).map(a => [a.clave, a.defecto]))
+));
+export function fbKey(s) { return slugify(s) || 'x'; }
+export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.student_lastname || '') + ' ' + (row.student_name || '')); }
+const G = 'juegos/' + fbKey(JUEGO.id) + '/';
+
+/* Una red «colgada» no da error: sin este límite la petición no terminaría nunca */
+const LIMITE = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
+async function fb(path, method = 'GET', body, extra) {
+  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : '');
+  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
+  if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
+  return r.status === 204 ? null : r.json();
+}
+async function fbRetry(path) { try { return await fb(path); } catch (e) { return fb(path); } }
+const str = v => (typeof v === 'string' && v ? v : null);
+
+/* ══════════ Estado del juego: activo / inactivo, con hora de cierre opcional ══════════
+   juegos/<id>/estado = { activo: bool, hasta: ms | null }. Sin dato: activo (como antes de existir). */
+export async function getEstado() {
+  const v = await fbRetry(G + 'estado');
+  return { activo: !v || v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v };
+}
+export const saveEstado = e => fb(G + 'estado', 'PUT', { activo: !!e.activo, hasta: e.hasta || null });
+export const estaActivo = (e, ahora = Date.now()) => !!e && e.activo && (!e.hasta || ahora < e.hasta);
+
+/* ══════════ Notas (de este juego) ══════════ */
+export async function listResults(examId) {
+  const o = await fbRetry(G + 'notas/' + fbKey(examId));
+  return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
+}
+export const saveResult = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row);
+export const getResult = row => fbRetry(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
+/* Borrar una nota devuelve los intentos: también se borra el avance que hubiera */
+export async function deleteResults(examId, ids) {
+  for (const id of ids) { await fb(G + 'notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
+}
+export async function deleteAllResults(examId) {
+  for (const n of ['notas/', 'avances/', 'reinicios/']) await fb(G + n + fbKey(examId), 'DELETE');
+}
+
+/* ══════════ Avance de los intentos en curso (de este juego) ══════════
+   avances/<examen>/<estudiante>: ver empaquetar() en intentos.js.
+   reinicios/<examen>/<estudiante> = marca; un avance empezado antes de la marca ya no vale. */
+export const getAvance = (examId, key) => fbRetry(G + 'avances/' + fbKey(examId) + '/' + key);
+/* keepalive: para que llegue aunque se esté cerrando la página (el navegador lo limita a 64 KB) */
+export function saveAvance(examId, key, av, cerrando) {
+  return fb(G + 'avances/' + fbKey(examId) + '/' + key, 'PUT', av, cerrando && JSON.stringify(av).length < 30000 ? { keepalive: true } : null);
+}
+export const getSesion = (examId, key) => fbRetry(G + 'avances/' + fbKey(examId) + '/' + key + '/ses');
+export const deleteAvance = (examId, key) => fb(G + 'avances/' + fbKey(examId) + '/' + key, 'DELETE');
+export async function listAvances(examId) {
+  const o = await fbRetry(G + 'avances/' + fbKey(examId));
+  return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
+}
+export const getReinicio = async (examId, key) => str(await fbRetry(G + 'reinicios/' + fbKey(examId) + '/' + key));
+export async function reiniciarIntento(examId, key) {
+  await fb(G + 'reinicios/' + fbKey(examId) + '/' + key, 'PUT', 'r' + Date.now().toString(36));
+  await deleteAvance(examId, key);
+}
+export async function countEveryResult() {
+  const all = (await fb(G + 'notas')) || {};
+  return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
+}
+export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios']) await fb(G + n, 'DELETE'); }
+
+/* ══════════ Sala en línea (ver sala.js): solo competencia, nunca notas ══════════ */
+const MUDO = { mudo: true };   /* sin eco en la respuesta, para gastar menos descarga */
+export const getSala = () => fb(G + 'sala/viva');
+export const getSalaId = () => fb(G + 'sala/viva/id');
+export const getSalaQuien = () => fb(G + 'sala/quien');
+export const abrirSala = viva => fb(G + 'sala', 'PUT', { viva }, MUDO);   /* borra la anterior */
+export const cerrarSala = () => fb(G + 'sala', 'DELETE');
+export const saveSalaCampo = (campo, v) => fb(G + 'sala/viva/' + campo, 'PUT', v, MUDO);
+export const saveSalaPos = (jid, txt) => fb(G + 'sala/viva/p/' + jid, 'PUT', txt, MUDO);
+export const saveSalaQuien = (jid, txt) => fb(G + 'sala/quien/' + jid, 'PUT', txt, MUDO);
+export const deleteSalaJugador = async jid => { await fb(G + 'sala/viva/p/' + jid, 'DELETE'); await fb(G + 'sala/quien/' + jid, 'DELETE'); };
+
+/* ══════════ Bancos (compartidos con todos los juegos y el kart) ══════════ */
+export async function getBank(code) { const b = await fbRetry('bancos/' + fbKey(code)); return b && Array.isArray(b.questions) ? b : null; }
+export async function saveBank(p) {
+  const bank = { kind: 'kart-bank', v: 1, title: p.title, code: p.code, level: p.level, total: p.questions.length, timestamp: new Date().toISOString(), questions: p.questions };
+  await fb('bancos/' + fbKey(p.code), 'PUT', bank);
+  const back = await getBank(p.code);
+  if (!back || back.questions.length !== p.questions.length) throw new Error('la verificación de la subida no coincidió');
+}
+export async function listBanks() {
+  const o = await fbRetry('bancos');
+  return Object.values(o || {}).filter(b => b && b.code)
+    .map(b => ({ code: b.code, level: b.level, total: b.total || (b.questions || []).length, title: b.title, timestamp: b.timestamp }))
+    .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+}
+
+/* ══════════ Ajustes por ADA (de este juego) ══════════ */
+export async function getSettings(examId) { return Object.assign({}, DEFAULT_SETTINGS, (await fbRetry(G + 'ajustes/' + fbKey(examId))) || {}); }
+export function cleanSettings(st) {
+  const q = Math.round(Number(st.questions));
+  const s = { ranking: st.ranking === 'off' ? 'off' : 'visible', open: st.open !== false, questions: q >= 1 ? Math.min(JUEGO.maxPreguntas, q) : null, segundo: st.segundo !== false };
+  (JUEGO.ajustesExtra || []).forEach(a => { const v = String(st[a.clave]); s[a.clave] = a.opciones.some(o => o[0] === v) ? v : a.defecto; });
+  return s;
+}
+export const saveSettings = (examId, st) => fb(G + 'ajustes/' + fbKey(examId), 'PUT', cleanSettings(st));
+export const deleteSettings = examId => fb(G + 'ajustes/' + fbKey(examId), 'DELETE');
+
+/* ══════════ Tema en juego y curso habilitado (de este juego) ══════════ */
+export async function getActive() { return str(await fbRetry(G + 'activa')); }
+export const saveActive = code => code ? fb(G + 'activa', 'PUT', code) : fb(G + 'activa', 'DELETE');
+export async function getActiveCourse() { return str(await fbRetry(G + 'curso_activo')); }
+export const saveActiveCourse = c => c ? fb(G + 'curso_activo', 'PUT', c) : fb(G + 'curso_activo', 'DELETE');
+
+/* ══════════ Nóminas por periodo (compartidas) ══════════ */
+export async function getActivePeriod() { return str(await fbRetry('nominas_activo')); }
+export const setActivePeriod = key => key ? fb('nominas_activo', 'PUT', key) : fb('nominas_activo', 'DELETE');
+export async function listPeriods() {
+  const o = await fbRetry('nominas');
+  return Object.entries(o || {}).map(([key, p]) => ({ key, label: (p && p.label) || key,
+    courses: Object.values((p && p.cursos) || {}).filter(c => c && c.course).map(c => ({ course: c.course, students: c.students || [], updated: c.updated }))
+      .sort((a, b) => a.course.localeCompare(b.course)) })).sort((a, b) => b.label.localeCompare(a.label));
+}
+export async function getPeriod(key) {
+  const p = await fbRetry('nominas/' + fbKey(key));
+  return p ? { key, label: p.label || key, courses: Object.values(p.cursos || {}).filter(c => c && c.course) } : null;
+}
+export async function saveCourseRoster(key, label, course, students) {
+  await fb('nominas/' + fbKey(key) + '/label', 'PUT', label);
+  await fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course), 'PUT', { course, students, updated: new Date().toISOString() });
+  const back = await fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course));
+  if (!back || (back.students || []).length !== students.length) throw new Error('la verificación de la subida no coincidió');
+}
+export const deleteCourseRoster = (key, course) => fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course), 'DELETE');
+export const deletePeriod = key => fb('nominas/' + fbKey(key), 'DELETE');
+
+/* ══════════ Clave del panel (compartida: solo su huella SHA-256) ══════════ */
+export async function getTeacherHash() { return str(await fbRetry('docente/claveHash')); }
+export const saveTeacherHash = h => fb('docente/claveHash', 'PUT', h);

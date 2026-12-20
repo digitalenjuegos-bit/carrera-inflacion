@@ -130,7 +130,9 @@ export function crearCorredor() {
   const nodos = { cadera, tronco, cara, ojos, mochila };
   brazos.forEach(({ h, c }, i) => { nodos['h' + i] = h; nodos['c' + i] = c; }); piernas.forEach(({ m, r, p }, i) => { nodos['m' + i] = m; nodos['r' + i] = r; nodos['p' + i] = p; });
   const cargado = new Promise(listo => new GLTFLoader().load(URL_NINO, gltf => {
-    const piezas = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); (piezas[g] ||= []).push([o.geometry, mat]); });
+    const rgb = geo => { const c = geo.attributes.color; if (c && c.itemSize === 4) {   /* Blender exporta RGBA: los materiales del juego esperan RGB */
+      const a = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); } return geo; };
+    const piezas = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); (piezas[g] ||= []).push([rgb(o.geometry), mat]); });
     for (const g in piezas) { const nodo = nodos[g]; if (!nodo) continue;
       for (const v of vestidos.get(nodo) || []) nodo.remove(v);
       const porMat = {}; for (const [geo, mat] of piezas[g]) (porMat[mat] ||= []).push(geo);   /* una malla por material: menos llamadas de dibujo */

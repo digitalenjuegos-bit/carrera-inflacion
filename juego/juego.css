@@ -47,3 +47,6 @@ body.en-final #ciEscena { display: none; } #final { position: relative; z-index:
 /* Cartel al entrar a una zona nueva */
 .ci-zona { position: absolute; left: 0; right: 0; top: 30%; text-align: center; opacity: 0; transform: translateY(14px); transition: .45s; pointer-events: none; text-shadow: 0 3px 18px rgba(0,0,0,.5); }
 .ci-zona.ver { opacity: 1; transform: none; } .ci-zona small { display: block; font: 800 16px var(--ev-fuente); letter-spacing: 3px; text-transform: uppercase; opacity: .9; } .ci-zona b { font: italic 900 clamp(40px, 7vw, 74px)/1 var(--ev-fuente); }
+
+/* Fundido corto al cambiar de zona sin parar la carrera */
+.ci-fundido { position: absolute; inset: 0; background: #fff3e2; opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 1; } .ci-fundido.ver { opacity: 1; }

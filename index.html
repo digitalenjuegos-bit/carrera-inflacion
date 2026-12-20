@@ -21,13 +21,13 @@
 </section>
 <div class="ev-overlay" id="ciComoCapa" hidden role="dialog" aria-modal="true"><div class="ev-card ci-como">
   <h2>Cómo jugar</h2>
-  <p><b>Corre de estación en estación.</b> En cada una la carrera se detiene y respondes una pregunta con calma.</p>
+  <p><b>Corre de estación en estación.</b> En cada una bajas a un trote y respondes una pregunta con calma; al terminar sigues corriendo sin parar.</p>
   <table><tr><th>Cambiar de carril</th><td>← →</td><td>deslizar a los lados</td></tr><tr><th>Saltar</th><td>↑ o Espacio</td><td>deslizar arriba</td></tr><tr><th>Agacharte</th><td>↓</td><td>deslizar abajo</td></tr></table>
   <p><b>Ingreso nominal y real.</b> Las monedas son tu ingreso nominal. Los precios suben mientras corres, así que lo que cuenta es tu ingreso real: cuánto compran esas monedas.</p>
   <p><b>Decisiones.</b> En cada tramo eliges un carril: ahorrar, invertir o gastar. Al escoger uno renuncias a los otros.</p>
+  <p><b>Ayudas.</b> 🧲 Subsidio: levantas un imán y las monedas vuelan a tu mano. % Tasa de interés: un aro azul te rodea, los precios se detienen y la ola se aleja.</p>
   <p><b>Reto del tramo.</b> Cada tramo trae una meta corta (juntar monedas, no tropezar, tomar una ayuda…). Si la cumples, recibes un bono de monedas en la estación.</p>
   <p><b>Cuatro zonas.</b> La carrera pasa por el Malecón, Las Peñas, la Bahía y termina de noche.</p>
-  <p><b>Ayudas.</b> 🧲 El subsidio atrae monedas. <b>%</b> La tasa de interés frena los precios y aleja la ola.</p>
   <div class="ev-row"><button class="ev-btn azul" id="ciComoCerrar" type="button">Entendido</button></div>
 </div></div>
 <main id="juego" hidden>
@@ -41,6 +41,7 @@
   <div class="ci-poderes" id="ciPoderes"></div>
   <div class="ci-aviso" id="ciAviso" role="status"></div>
   <div class="ci-zona" id="ciZona" aria-live="polite"><small></small><b></b></div>
+  <div class="ci-fundido" id="ciFundido"></div>
   <div class="ci-cuenta" id="ciCuenta" aria-live="assertive"></div>
   <div class="ci-velo" id="ciVelo"></div>
   <div class="ev-overlay" id="ciCapa" hidden><div class="ev-card ci-card" id="ciCard"></div></div>

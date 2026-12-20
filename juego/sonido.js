@@ -19,6 +19,7 @@ export const sonar = {
   choque() { ruido(0.3, 0.4, 380); tono(170, 0.32, { tipo: 'sawtooth', vol: 0.13, fin: 55 }); }, roce() { ruido(0.14, 0.22, 600); }, escudo() { tono(700, 0.4, { vol: 0.14, fin: 1400 }); ruido(0.2, 0.14, 3200); },
   poder() { [523, 784, 1047, 1318].forEach((f, i) => tono(f, 0.14, { tipo: 'triangle', vol: 0.11, a: i * 0.06 })); }, decision() { [392, 587].forEach((f, i) => tono(f, 0.2, { tipo: 'triangle', vol: 0.12, a: i * 0.1 })); },
   alcanzado() { tono(400, 0.7, { tipo: 'sawtooth', vol: 0.12, fin: 70 }); }, acierto() { [523, 659, 784, 1047].forEach((f, i) => tono(f, 0.18, { tipo: 'triangle', vol: 0.13, a: i * 0.08 })); }, fallo() { tono(330, 0.18, { tipo: 'triangle', vol: 0.12 }); tono(247, 0.3, { tipo: 'triangle', vol: 0.12, a: 0.15 }); },
+  meta() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tono(f, i > 4 ? 0.45 : 0.16, { tipo: 'triangle', vol: 0.12, a: i * 0.11 })); },
   estacion() { [659, 523, 784].forEach((f, i) => tono(f, 0.3, { vol: 0.12, a: i * 0.16 })); }, cuenta(ya) { tono(ya ? 880 : 440, ya ? 0.4 : 0.14, { tipo: 'square', vol: 0.05 }); }
 };
 /* Base rítmica original en la menor; suena solo mientras se corre */

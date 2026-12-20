@@ -28,11 +28,27 @@ function cuadro(ahora) {
   if (!parado) {
     if (fase === 'portada') { recorrido += 9 * dt; corredor.vel = 10; }
     if (fase === 'corre') { acum += dt; while (acum >= PASO && fase === 'corre') { acum -= PASO; simular(); } }
+    if (fase === 'estacion' || fase === 'llegada') trotar(dt);
     sacudir = Math.max(0, sacudir - dt * 2);
   }
-  E3.dibujar({ dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'estacion' || fase === 'cuenta', estacion: fase === 'estacion', escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  E3.dibujar({ dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: fase === 'llegada' && llegadaT > 1.1, iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
   if (fase === 'corre') { hud(); medir(dt); }
 }
+/* En la estación el corredor no se detiene: trota despacio mientras se responde. En la meta frena y celebra. */
+let llegadaT = 0, confeti = 0;
+function trotar(dt) {
+  const c = corredor, meta = fase === 'llegada';
+  if (meta) { llegadaT += dt; confeti -= dt; if (llegadaT > 0.6 && llegadaT < 3.4 && confeti <= 0) { confeti = 0.18; E3.chispas(c.x + (Math.random() - 0.5) * 3, 2.6 + Math.random(), -1.5 - Math.random() * 2, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a', '#ffffff'][Math.floor(Math.random() * 5)], 9, 1.1); } }
+  const objetivo = meta ? (llegadaT > 1.1 ? 0 : 6) : 3.4;
+  c.vel += (objetivo - c.vel) * Math.min(1, dt * (meta ? 2.6 : 1.8)); if (c.vel < 0.05 && objetivo === 0) c.vel = 0;
+  c.dist += c.vel * dt; recorrido += c.vel * dt;
+  if (c.y > 0 || c.vy > 0) { c.vy -= 25 * dt; c.y = Math.max(0, c.y + c.vy * dt); if (c.y === 0) { c.vy = 0; c.enSuelo = true; } } else c.enSuelo = true;
+  c.agacha = 0; c.inmune = 0; c.iman = Math.max(0, c.iman - dt); c.tasa = Math.max(0, c.tasa - dt); c.ola = Math.max(0, c.ola - 40 * dt);
+  const dx = (c.carril - 1) * M.CARRIL - c.x; c.x += Math.max(-dt * 10, Math.min(dt * 10, dx));
+}
+/* Fundido corto para cambiar de zona sin detener la carrera */
+async function fundir(f) { const v = $('ciFundido'); v.classList.add('ver'); await espera(320); f(); await espera(80); v.classList.remove('ver'); }
+
 /* Si el equipo va lento, baja la calidad sola */
 let mt = 0, mn = 0; function medir(dt) { if (pausado || docente) return; mt += dt; mn++; if (mt > 3) { if (mn / mt < 30) E3.aliviar(); mt = mn = 0; } }
 
@@ -118,7 +134,7 @@ requestAnimationFrame(cuadro);
 /* ══════════ Evaluación (la base) ══════════ */
 sesion = await iniciarEvaluacion({
   raiz: $('inicio'),
-  reglasExtra: 'La carrera se detiene en cada pregunta. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
+  reglasExtra: 'En cada estación la carrera baja a un trote mientras respondes, sin reloj que te apure. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
   alAbrirDocente: () => { docente = true; musica(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
 });
 N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; sesion.respondidas.forEach(a => respondidas.add(a.pos));
@@ -129,9 +145,19 @@ $('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classLi
 
 const espera = ms => new Promise(r => setTimeout(r, ms));
 async function correr() {
-  nivel = M.crearNivel(respondidas.size, N); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado'); fase = 'cuenta';
-  const z = zonaDe(respondidas.size, N), nueva = E3 && E3.zona() !== z; if (E3) E3.ponerZona(z); hud();
-  if (nueva && respondidas.size) { const c = $('ciZona'); c.querySelector('b').textContent = ZONAS[z].nombre; c.querySelector('small').textContent = ZONAS[z].sub; c.className = 'ci-zona ver'; setTimeout(() => { c.className = 'ci-zona'; }, 2600); await espera(1300); }
+  const sigue = fase === 'estacion' && !!E3, previo = corredor;   /* viene de una estación: sigue corriendo sin cuenta regresiva */
+  nivel = M.crearNivel(respondidas.size, N); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado');
+  const z = zonaDe(respondidas.size, N), nueva = E3 && E3.zona() !== z;
+  const cartel = () => { const c = $('ciZona'); c.querySelector('b').textContent = ZONAS[z].nombre; c.querySelector('small').textContent = ZONAS[z].sub; c.className = 'ci-zona ver'; setTimeout(() => { c.className = 'ci-zona'; }, 2600); };
+  if (sigue) {
+    Object.assign(corredor, { carril: previo.carril, previo: previo.carril, x: previo.x, vel: previo.vel });
+    fase = 'estacion'; if (nueva) { await fundir(() => E3.ponerZona(z)); cartel(); }
+    corredor.dist = 0; corredor.freno = Math.max(0.2, Math.min(1, corredor.vel / M.velocidadBase(respondidas.size, N, 0, ritmo))); fase = 'corre';   /* acelera desde el trote */ ultimo = performance.now(); musica(true); hud();
+    if (reto) setTimeout(() => { if (fase === 'corre') avisar(`Reto del tramo: ${reto.texto(reto.meta)}. Premio: ${BONO} monedas.`, '', 3200); }, nueva ? 1800 : 300);
+    return;
+  }
+  fase = 'cuenta'; if (E3) E3.ponerZona(z); hud();
+  if (nueva && respondidas.size) { cartel(); await espera(1300); }
   for (const x of ['3', '2', '1']) { while (docente || document.hidden) await espera(200); $('ciCuenta').textContent = x; sonar.cuenta(false); await espera(respondidas.size ? 420 : 620); }
   $('ciCuenta').textContent = ''; sonar.cuenta(true); fase = 'corre'; ultimo = performance.now(); musica(true);
   if (!document.hasFocus()) pausar(true);
@@ -141,7 +167,7 @@ async function correr() {
 let guias = []; setInterval(() => { if (fase === 'corre' && guias.length && corredor.dist > guias[0][0]) avisar(guias.shift()[1], '', 2400); }, 120);
 
 function llegar() {
-  musica(false); sonar.estacion(); if (reto && reto.id === 'limpio' && !reto.fallo) reto.ok = true; st.bono = reto && reto.ok ? BONO : 0; ec.monedas += st.bono; reto = null; st.liq = M.liquidar(ec); st.ec = structuredClone(ec); st.ec.turbo = 0; st.tiempoMs = tiempoMs;
+  musica(false); if (respondidas.size < N) sonar.estacion(); if (reto && reto.id === 'limpio' && !reto.fallo) reto.ok = true; st.bono = reto && reto.ok ? BONO : 0; ec.monedas += st.bono; reto = null; st.liq = M.liquidar(ec); st.ec = structuredClone(ec); st.ec.turbo = 0; st.tiempoMs = tiempoMs;
   if (respondidas.size >= N) return finalizar();
   abrirEstacion();
 }
@@ -165,9 +191,13 @@ function responder(p, i, bs) {
   if (r.explicacion) card.append(el('p', 'ci-exp', r.explicacion.replace(/\*\*/g, '')));
   const b = el('button', 'ev-btn verde grande', respondidas.size >= N ? 'Correr a la meta' : 'Seguir corriendo'); b.type = 'button'; b.onclick = () => { b.disabled = true; correr(); }; card.append(b); b.focus({ preventScroll: true }); card.scrollTop = card.scrollHeight;
 }
-async function finalizar() {
-  if (fase === 'fin') return; st.fase = 'fin'; guardar(); fase = 'fin'; const real = M.ingresoReal(ec), sg = Math.round(tiempoMs / 1000), t = Math.floor(sg / 60) + ':' + String(sg % 60).padStart(2, '0');
-  const res = await sesion.terminar({ metricas: { ...vel.metrica(), real, choques: ec.choques, timeMs: Math.round(tiempoMs) } });
+let finalizando = false;
+async function finalizar(directo = false) {
+  if (finalizando) return; finalizando = true; st.fase = 'fin'; guardar();
+  if (!directo) { fase = 'llegada'; llegadaT = 0; sonar.meta(); $('ciOla').classList.remove('ver'); $('ciVelo').style.opacity = 0; }
+  const real = M.ingresoReal(ec), sg = Math.round(tiempoMs / 1000), t = Math.floor(sg / 60) + ':' + String(sg % 60).padStart(2, '0');
+  const [res] = await Promise.all([sesion.terminar({ metricas: { ...vel.metrica(), real, choques: ec.choques, timeMs: Math.round(tiempoMs) } }), espera(directo ? 0 : 3600)]);   /* la nota se guarda mientras celebra */
+  fase = 'fin';
   $('juego').hidden = true; document.body.classList.add('en-final'); scrollTo(0, 0);
   sesion.mostrarResumen($('final'), res, { titulo: '¡LLEGASTE A LA META!', subtitulo: `Juntaste ${ec.monedas} monedas, pero con el índice de precios en ${Math.round(ec.ipc)} compran lo que antes compraban ${real}.`,
     datos: [[real, 'Ingreso real'], [ec.choques, 'Tropiezos'], vel.activa ? [vel.texto(), 'Tiempo de respuesta'] : [t, 'Tiempo']],
@@ -176,6 +206,6 @@ async function finalizar() {
 
 /* ══════════ Arranque y reanudar ══════════ */
 if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); nivel = M.crearNivel(respondidas.size, N); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
-else if (st.fase === 'fin') { ec = structuredClone(st.ec); finalizar(); }
+else if (st.fase === 'fin') { ec = structuredClone(st.ec); finalizar(true); }
 else correr();
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ci = { M, E3, pedir, get c() { return corredor; }, get ec() { return ec; }, get nivel() { return nivel; }, get fase() { return fase; }, get N() { return N; }, sesion, respondidas };   /* solo pruebas */
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ci = { M, E3, pedir, get c() { return corredor; }, get ec() { return ec; }, get nivel() { return nivel; }, get fase() { return fase; }, get llegadaT() { return llegadaT; }, get N() { return N; }, sesion, respondidas };   /* solo pruebas */

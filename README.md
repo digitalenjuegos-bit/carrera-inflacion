@@ -13,7 +13,7 @@ La tarde avanza con la carrera: **El Malecón** (tarde dorada) → **Barrio Las 
 - Mundo monótono: además de las cuatro zonas, cada tramo trae un reto distinto (juntar monedas, tomar una ayuda, llegar sin tropezar, correr sobre un bus) con un bono de 15 monedas. No toca la nota.
 
 ## Cómo se juega
-Calentamiento → estación 1 (pregunta) → tramo → estación 2 → … → pregunta N → último tramo → META. La carrera se detiene en cada pregunta. Nadie «pierde»: chocar sube los precios y baja el ingreso real, pero nunca quita preguntas. Todos los tramos son iguales para todos los estudiantes.
+Calentamiento → estación 1 (pregunta) → tramo → estación 2 → … → pregunta N → último tramo → META. En cada estación el corredor baja a un trote mientras se responde y después acelera solo, sin cuenta regresiva (solo hay 3-2-1 al empezar y al volver de la pausa); si cambia la zona hay un fundido corto. En la meta frena, la cámara gira y celebra mientras se guarda la nota. Con el subsidio el corredor levanta un imán y las monedas vuelan a su mano; con la tasa de interés lo rodea un aro azul. Nadie «pierde»: chocar sube los precios y baja el ingreso real, pero nunca quita preguntas. Todos los tramos son iguales para todos los estudiantes.
 
 - **Ingreso nominal y real:** monedas ÷ índice de precios × 100. Los precios suben 0,22 puntos por segundo, 3 por tropiezo y 8 si te alcanza la ola. Acertar los baja 4 y da monedas dobles 8 s; fallar los sube 4.
 - **Decisión de cada tramo (un carril cada una):** ahorrar la mitad (+10 % en la estación), invertir la mitad (+40 % sin choques, −20 % si chocas) o gastar 20 en un escudo.

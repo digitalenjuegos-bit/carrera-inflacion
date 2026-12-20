@@ -82,6 +82,14 @@ export function crearCorredor() {
       P.add(GEO.esf, C.piel, [0, -0.275, 0], [0.095, 0.115, 0.105]); P.add(GEO.esfB, C.piel, [-s * 0.035, -0.255, -0.045], [0.04, 0.06, 0.04]);   /* puño y pulgar */
       if (s < 0) P.add(GEO.cil, '#1b2540', [0, -0.235, 0], [0.122, 0.03, 0.122], null, 'brillo'); });
     return { s, h, c }; });
+  /* imán del subsidio en la mano derecha: aparece al tomarlo, las monedas vuelan hacia él */
+  const iman = H(brazos[1].c, 0, -0.31, -0.01), puntaIman = H(iman, 0, -0.24, 0);
+  vestir(iman, P => {
+    P.add(new THREE.TorusGeometry(0.075, 0.03, 8, 20, Math.PI), '#e8323c', [0, -0.055, 0], 1, null, 'brillo');
+    for (const s of [-1, 1]) { P.add(GEO.cil, '#e8323c', [s * 0.075, -0.11, 0], [0.06, 0.11, 0.06], null, 'brillo'); P.add(GEO.cil, '#dfe4ea', [s * 0.075, -0.19, 0], [0.062, 0.05, 0.062], null, 'brillo'); }
+    P.add(GEO.cil, '#ffffff', [0, -0.025, 0], [0.03, 0.02, 0.03], null, 'luz');
+  });
+  iman.scale.setScalar(0.001); iman.visible = false;
   const piernas = [-1, 1].map(s => { const m = H(cadera, s * 0.095, -0.03, 0), r = H(m, 0, -0.4, 0), p = H(r, 0, -0.37, 0);
     vestir(m, P => { P.add(cap(0.09, 0.28), C.pant, [0, -0.2, 0]); P.caja(C.pant2, [s * 0.088, -0.2, 0], [0.008, 0.4, 0.03]); });
     vestir(r, P => { P.add(GEO.esf, C.pant, [0, 0, 0], 0.16); P.add(cap(0.072, 0.22), C.pant, [0, -0.14, 0]); P.add(GEO.cil, '#3b5f93', [0, -0.27, 0], [0.15, 0.06, 0.15]); P.add(GEO.cil, '#ffffff', [0, -0.325, 0], [0.095, 0.08, 0.095]); });
@@ -97,13 +105,13 @@ export function crearCorredor() {
     return { s, m, r, p }; });
   raiz.traverse(o => { if (o.isMesh) o.material = materialRim(o.material); });
 
-  let fase = 0, parpado = 2.5; const pose = { corre: 1, salta: 0, agacha: 0, golpe: 0 };
-  /* e = { vel, enSuelo, vy, agacha, golpe (0–1), lado (velocidad lateral), quieto } */
+  let fase = 0, parpado = 2.5; const pose = { corre: 1, salta: 0, agacha: 0, golpe: 0, iman: 0, festeja: 0 };
+  /* e = { vel, enSuelo, vy, agacha, golpe (0–1), lado (velocidad lateral), quieto, iman, festeja } */
   function animar(dt, e) {
     const ir = (k, v, r = 12) => { pose[k] += (v - pose[k]) * Math.min(1, r * dt); };
-    ir('agacha', e.agacha ? 1 : 0, 18); ir('salta', !e.enSuelo && !e.agacha ? 1 : 0, 14); ir('golpe', e.golpe ? 1 : 0, 10); ir('corre', e.quieto ? 0 : 1, 6);
+    ir('agacha', e.agacha ? 1 : 0, 18); ir('salta', !e.enSuelo && !e.agacha ? 1 : 0, 14); ir('golpe', e.golpe ? 1 : 0, 10); ir('corre', e.quieto ? 0 : 1, 6); ir('iman', e.iman ? 1 : 0, 9); ir('festeja', e.festeja ? 1 : 0, 5);
     fase += dt * (e.quieto ? 0 : Math.min(17, 6.5 + e.vel * 0.5)); const t = performance.now() / 1000;
-    const { salta: S, agacha: A, corre: R, golpe: B } = pose, s = Math.sin(fase), bote = Math.abs(Math.cos(fase));
+    const { salta: S, agacha: A, corre: R, golpe: B, iman: I, festeja: F } = pose, s = Math.sin(fase), bote = Math.abs(Math.cos(fase));
     cadera.position.y = mezcla(mezcla(0.87 + Math.sin(t * 2) * 0.006, 0.82 + bote * 0.11, R), 0.3, A) + S * 0.02;
     cadera.rotation.set(mezcla(0, 1.05, A), s * 0.16 * R * (1 - A), -s * 0.05 * R);
     tronco.rotation.set(mezcla(-0.02, -0.24, R) * (1 - A) - B * 0.45 + S * 0.08 + A * 0.12, -s * 0.36 * R * (1 - A) * (1 - S * 0.6), s * 0.05 * R);
@@ -127,7 +135,15 @@ export function crearCorredor() {
       h.rotation.x = mezcla(mezcla(mezcla(0.05 + resp, -0.1 + 0.95 * sn, R), l > 0 ? -0.9 : 1.9, S), l > 0 ? -0.9 : -0.5, A) + B * Math.sin(t * 24 + l) * 0.9;
       h.rotation.z = l * mezcla(mezcla(0.1, 0.14, R), 0.55, Math.max(S, A)) + B * l * 1.1;
       c.rotation.x = mezcla(mezcla(0.25, 1.5 + 0.35 * sn, R), 0.6, Math.max(S, A));
+      if (l > 0 && I > 0.001) {   /* brazo adelante sosteniendo el imán */
+        h.rotation.x = mezcla(h.rotation.x, 2.35 + Math.sin(fase * 2) * 0.06, I); h.rotation.z = mezcla(h.rotation.z, 0.32, I); c.rotation.x = mezcla(c.rotation.x, 0.3, I); }   /* en alto, para que se vea desde atrás */
+      if (F > 0.001) {   /* celebración: brazos arriba, saludando */
+        h.rotation.x = mezcla(h.rotation.x, 2.75 + Math.sin(t * 9 + l) * 0.18, F); h.rotation.z = l * mezcla(Math.abs(h.rotation.z), 0.45 + Math.sin(t * 9 + l) * 0.12, F); c.rotation.x = mezcla(c.rotation.x, 0.35, F); }
     });
+    if (F > 0.001) { cadera.position.y += Math.abs(Math.sin(t * 7)) * 0.12 * F; cabeza.rotation.x -= 0.25 * F; }
+    iman.visible = I > 0.01; iman.scale.setScalar(Math.max(0.001, I * 1.55)); iman.rotation.y = Math.sin(t * 3) * 0.15;
   }
-  return { raiz, animar, saludar: () => { } };
+  /* dónde está la punta del imán en el mundo (para que las monedas vuelen ahí) */
+  const mano = v => { raiz.updateMatrixWorld(true); return puntaIman.getWorldPosition(v); };
+  return { raiz, animar, mano, saludar: () => { } };
 }

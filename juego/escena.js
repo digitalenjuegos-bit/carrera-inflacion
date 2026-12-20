@@ -79,7 +79,7 @@ export function crearEscena(canvas) {
   const geoM = new THREE.CylinderGeometry(0.36, 0.36, 0.09, 26); const MAXM = 110, monedas = new THREE.InstancedMesh(geoM, [matM[0], matM[1], matM[1]], MAXM); monedas.castShadow = true; monedas.frustumCulled = false; scene.add(monedas);
   const poder = (txt, c1, c2) => { const g = new THREE.Group(), P = new Pieza(); P.add(new THREE.TorusGeometry(0.62, 0.07, 10, 36), c1, [0, 0, 0], 1, null, 'luz'); P.add(GEO.cil, c2, [0, 0, 0], [1.1, 0.12, 1.1], [Math.PI / 2, 0, 0], 'brillo'); g.add(P.hacer()); for (const s of [1, -1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), curvar(new THREE.MeshStandardMaterial({ map: lienzo(256, 256, q => { q.fillStyle = c2; q.fillRect(0, 0, 256, 256); q.font = '150px system-ui'; q.fillStyle = '#fff'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(txt, 128, 138); }), emissive: c2, emissiveIntensity: 0.35, roughness: 0.4 }))); c.position.z = 0.07 * s; if (s < 0) c.rotation.y = Math.PI; g.add(c); } g.visible = false; scene.add(g); return g; };
   const poderes = { subsidio: poder('🧲', '#ff5c8a', '#b01e55'), tasa: poder('%', '#5ce1ff', '#0f5f9c') };
-  const arco = (anchoTotal, alto, color, tex, w, h) => { const P = new Pieza(); for (const s of [-1, 1]) { P.add(redonda(0.5, alto, 0.5, 0.1), color, [s * anchoTotal / 2, alto / 2, 0]); P.add(GEO.esf, '#ffd98a', [s * anchoTotal / 2, alto + 0.25, 0], 0.5, null, 'luz'); } P.add(redonda(anchoTotal + 0.9, 0.35, 0.6, 0.1), color, [0, alto - 0.1, 0]); const g = P.hacer(), c = cartel(tex, w, h, 0.4); c.position.set(0, alto - h / 2 - 0.35, 0.1); g.add(c); g.visible = false; scene.add(g); return g; };
+  const arco = (anchoTotal, alto, color, tex, w, h) => { const P = new Pieza(); for (const s of [-1, 1]) { P.add(redonda(0.5, alto, 0.5, 0.1), color, [s * anchoTotal / 2, alto / 2, 0]); P.add(GEO.esf, '#ffd98a', [s * anchoTotal / 2, alto + 0.25, 0], 0.5, null, 'luz'); } P.add(redonda(anchoTotal + 0.9, 0.35, 0.6, 0.1), color, [0, alto - 0.1, 0]); const g = P.hacer(), c = cartel(tex, w, h, 0.4); c.position.set(0, alto - h / 2 - 0.35, 0.1); g.add(c); const d = cartel(tex, w, h, 0.4); d.position.set(0, alto - h / 2 - 0.35, -0.1); d.rotation.y = Math.PI; g.add(d);   /* también se lee desde el otro lado */ g.visible = false; scene.add(g); return g; };
   const estacion = arco(8.4, 6, '#f4ead2', letrero('ESTACIÓN', { w: 1024, h: 256, fondo: '#12506e', tinta: '#ffffff', borde: '#ffd23f', sub: 'Banco de preguntas' }), 6.4, 1.6);
   const meta = arco(8.4, 6, '#ffd23f', letrero('META', { w: 1024, h: 256, fondo: '#b3261e', tinta: '#ffffff', borde: '#ffffff' }), 6.4, 1.6);
   { const P = new Pieza(); for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) P.caja((i + j) % 2 ? '#ffffff' : '#1b2540', [-3.25 + i * 0.5, 0.012, -j * 0.5], [0.5, 0.012, 0.5]); const a = P.hacer(false); estacion.add(a); meta.add(a.clone()); }
@@ -91,6 +91,9 @@ export function crearEscena(canvas) {
 
   /* ══════════ Corredor ══════════ */
   const cor = crearCorredor(); cor.raiz.scale.setScalar(1.12); scene.add(cor.raiz);
+  const _mano = new THREE.Vector3();
+  /* aro azul en el suelo mientras la tasa de interés frena los precios */
+  const aro = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 40, 1), new THREE.MeshBasicMaterial({ color: '#5ce1ff', transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); aro.rotation.x = -Math.PI / 2; aro.renderOrder = 3; scene.add(aro);
   const burbuja = new THREE.Mesh(new THREE.SphereGeometry(1.2, 28, 20), curvar(new THREE.MeshStandardMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.3, depthWrite: false }))); scene.add(burbuja);
 
   /* ══════════ Ola de la inflación: masa viva con etiquetas de precio ══════════ */
@@ -118,8 +121,10 @@ export function crearEscena(canvas) {
     if (rueda) rueda.rotation.z = t * 0.06; fondo.position.x = -curva.value.x * 14000;
 
     /* Corredor */
-    const lado = v.portada ? 0 : ((c.carril - 1) * CARRIL - c.x) * 6; cor.raiz.position.set(c.x, c.y, 0); cor.animar(dt, { vel: c.vel || 12, enSuelo: c.enSuelo, vy: c.vy, agacha: c.agacha > 0, golpe: c.freno < 0.75, lado, quieto: v.quieto });
-    cor.raiz.visible = !(c.inmune > 0 && Math.floor(t * 14) % 2 && !v.quieto); burbuja.visible = !!v.escudo; burbuja.position.set(c.x, c.y + 1, 0); burbuja.scale.setScalar(1 + Math.sin(t * 4) * 0.03);
+    const lado = v.portada ? 0 : ((c.carril - 1) * CARRIL - c.x) * 6; cor.raiz.position.set(c.x, c.y, 0); cor.animar(dt, { vel: c.vel || 12, enSuelo: c.enSuelo, vy: c.vy, agacha: c.agacha > 0, golpe: c.freno < 0.75 && c.inmune > 0, lado, quieto: v.quieto, iman: !!v.iman, festeja: !!v.festeja });
+    if (v.iman) { cor.mano(_mano); if (Math.random() < dt * 14) chispas(_mano.x, _mano.y, _mano.z, Math.random() < 0.5 ? '#ff5c8a' : '#ffd84a', 1, 0.25); }
+    aro.visible = c.tasa > 0 && !v.portada; if (aro.visible) { aro.position.set(c.x, 0.06, 0); aro.rotation.z = t * 1.5; aro.material.opacity = 0.35 + Math.sin(t * 6) * 0.15; }
+    cor.raiz.visible = !(c.inmune > 0 && Math.floor(t * 14) % 2 && !v.quieto); burbuja.visible = !!v.escudo && !v.llegada; burbuja.material.opacity = v.estacion ? 0.1 : 0.2; burbuja.position.set(c.x, c.y + 1, 0); burbuja.scale.setScalar(1 + Math.sin(t * 4) * 0.03);
     if (!v.quieto && c.enSuelo && Math.random() < dt * 16) { const p = pv[ip]; parts.setColorAt(ip, _col.set('#d9c3a4')); parts.instanceColor.needsUpdate = true; ip = (ip + 1) % NP; Object.assign(p, { v: 0.4, x: c.x + (Math.random() - 0.5) * 0.4, y: c.y + 0.06, z: 0.3, vx: (Math.random() - 0.5), vy: 1 + Math.random(), vz: 5, g: 0.5 }); }
 
     /* Obstáculos visibles */
@@ -136,7 +141,7 @@ export function crearEscena(canvas) {
     /* Monedas (las tomadas vuelan al corredor) */
     let n = 0; const pon = (x, y, z, e = 1) => { if (n >= MAXM) return; D.position.set(x, y, z); D.rotation.set(Math.PI / 2, 0, t * 3.2 + z * 0.25); D.scale.setScalar(e); D.updateMatrix(); monedas.setMatrixAt(n++, D.matrix); };
     if (nivel) { for (const m of nivel.mon) { const r = m.d - dl; if (m.toma && !m.vis) { m.vis = true; volando.push({ x: (m.carril - 1) * CARRIL, y: m.y, z: -r, t: 0 }); } else if (!m.toma && r < 120 && r > -8) pon((m.carril - 1) * CARRIL, m.y, -r); } }
-    for (let i = volando.length - 1; i >= 0; i--) { const m = volando[i]; m.t += dt * 6; if (m.t >= 1) { volando.splice(i, 1); chispas(c.x, c.y + 1.1, -0.2, '#ffd84a', 3, 0.6); continue; } const u = m.t; pon(m.x + (c.x - m.x) * u, m.y + (c.y + 1.2 - m.y) * u, m.z * (1 - u), 1 - u * 0.5); }
+    for (let i = volando.length - 1; i >= 0; i--) { const m = volando[i]; m.t += dt * 6; if (m.t >= 1) { volando.splice(i, 1); chispas(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2, '#ffd84a', 3, 0.6); continue; } const u = m.t * m.t * (3 - 2 * m.t); if (v.iman) cor.mano(_mano); else _mano.set(c.x, c.y + 1.2, -0.2); m.ax = _mano.x; m.ay = _mano.y; m.az = _mano.z; pon(m.x + (_mano.x - m.x) * u, m.y + (_mano.y - m.y) * u + Math.sin(u * Math.PI) * 0.6, m.z + (_mano.z - m.z) * u, 1 - u * 0.5); }
     monedas.count = n; monedas.instanceMatrix.needsUpdate = true;
     poderes.subsidio.visible = poderes.tasa.visible = false;
     if (nivel) for (const p of nivel.pod) { const r = p.d - dl; if (p.fin || r > 110 || r < -6) continue; const g = poderes[p.tipo]; g.visible = true; g.position.set((p.carril - 1) * CARRIL, 1.15 + Math.sin(t * 3) * 0.12, -r); g.rotation.y = Math.sin(t * 1.8) * 0.6; }
@@ -144,7 +149,7 @@ export function crearEscena(canvas) {
     const re = nivel ? nivel.largo - dl + 2.5 : 999; estacion.visible = re < 170 && !v.esMeta && !v.portada; meta.visible = re < 170 && !!v.esMeta; estacion.position.z = meta.position.z = -re;
 
     /* Ola: de lejos apenas asoma; cerca, casi toca los talones */
-    const o = v.ola / 100; ola.visible = !v.portada && !v.estacion && o > 0.02; const zo = 3.9 - o * 2.2;
+    const o = v.ola / 100; ola.visible = !v.portada && !v.estacion && !v.llegada && o > 0.02; const zo = 3.9 - o * 2.2;
     for (let i = 0; i < NB; i++) { const u = (i % 16) / 15, f = Math.floor(i / 16), x = -3.6 + u * 7.2, a = Math.sin(t * 5 + i * 1.7); D.position.set(x, -0.05 + f * (0.26 + o * 0.2) + a * 0.12 + o * 0.75, zo + f * 0.45 + Math.sin(t * 3 + i) * 0.12); D.rotation.set(0, 0, 0); const e = 0.75 + 0.28 * Math.sin(i * 2.3) + a * 0.1; D.scale.set(e * (0.8 + o * 0.25), e * (0.6 + o * 0.5), e * 0.7); D.updateMatrix(); gota.setMatrixAt(i, D.matrix); } gota.instanceMatrix.needsUpdate = true;
     etiq.forEach((g, i) => { const u = (t * 0.7 + i / 6) % 1; g.position.set(-3 + i * 1.2 + Math.sin(t * 2 + i) * 0.2, 0.4 + o * 0.6 + Math.sin(u * Math.PI) * (0.5 + o * 0.7), zo - 0.2 - u * 0.6); g.rotation.set(0, Math.sin(t * 2 + i) * 0.5, Math.sin(t * 3 + i * 2) * 0.4); });
 
@@ -154,12 +159,21 @@ export function crearEscena(canvas) {
     /* Cámara */
     const vert = camera.aspect < 1, k = Math.min(1, dt * 7); let cx, cy, cz, mx, my, mz;
     if (v.portada) { const a = 0.42 + Math.sin(t * 0.25) * 0.14; cx = vert ? 0.5 : 0.2 - a * 1.4; cy = 1.5; cz = vert ? -5.4 : -4.1; mx = vert ? 0.2 : 1.25; my = vert ? 0.1 : 1.25; mz = 1.5; }
-    else if (v.estacion) { const a = Math.sin(t * 0.3) * 0.25; cx = c.x + (vert ? 0 : 0.8 + a); cy = vert ? 1.9 : 1.75; cz = vert ? -4.4 : -5.4; mx = c.x + (vert ? 0 : -1.15); my = vert ? 0.35 : 1.4; mz = 0.5; }
+    else if (v.llegada) {   /* meta: la cámara gira hasta verlo de frente celebrando */
+      const a = Math.min(1, v.llegadaT / 2.4), e = a * a * (3 - 2 * a), ang = e * (Math.PI - 0.55), Rr = mezclar(5.9, vert ? 5.2 : 4.6, e);
+      cx = c.x + Math.sin(ang) * Rr * (vert ? 0.5 : 1); cz = Math.cos(ang) * Rr; cy = mezclar(3.75, 1.9, e); mx = c.x + (vert ? 0 : mezclar(0, -0.9, e)); my = mezclar(1.45, 1.15, e); mz = mezclar(-7.5, 0, e); }
+    else if (v.estacion) {   /* estación: sigue detrás y se corre a un lado para dejar sitio a la pregunta */
+      if (vert) { cx = c.x * 0.85; cy = 4.3; cz = 6.4; mx = c.x * 0.9; my = -0.9; mz = -1.5; }
+      else { cx = c.x + 1.5; cy = 2.6; cz = 5; mx = c.x + 2.6; my = 1.3; mz = -6; } }
     else { cx = c.x * (vert ? 0.85 : 0.72); cy = (vert ? 4.5 : 3.75) + c.y * 0.5; cz = vert ? 7.6 : 5.9; mx = c.x * (vert ? 0.92 : 0.8); my = 1.45 + c.y * 0.45; mz = -7.5; }
-    const modo = v.portada ? 1 : v.estacion ? 2 : 0; if (!camaraLista || modo !== cam.modo || (modo === 2 && !cam.llego)) { Object.assign(cam, { x: cx, y: cy, z: cz, mx, my, mz, modo, llego: modo === 2 }); camaraLista = true; } else if (modo !== 2) cam.llego = false; else for (const [a, b] of [['x', cx], ['y', cy], ['z', cz], ['mx', mx], ['my', my], ['mz', mz]]) cam[a] += (b - cam[a]) * (v.quieto ? k * 0.45 : a === 'y' || a === 'my' ? k * 0.8 : k * 1.4 > 1 ? 1 : k * 1.4);
-    const s = (v.sacudir || 0) * 0.35; camera.position.set(cam.x + Math.sin(t * 61) * s, cam.y + Math.sin(t * 47) * s, cam.z); camera.lookAt(cam.mx, cam.my, cam.mz);
+    const modo = v.portada ? 1 : 0;
+    if (!camaraLista || modo !== cam.modo) { Object.assign(cam, { x: cx, y: cy, z: cz, mx, my, mz, modo }); camaraLista = true; }
+    else { const f = v.llegada ? Math.min(1, dt * 9) : v.estacion || v.quieto ? k * 0.4 : null;
+      for (const [a, b] of [['x', cx], ['y', cy], ['z', cz], ['mx', mx], ['my', my], ['mz', mz]]) cam[a] += (b - cam[a]) * (f ?? (a === 'y' || a === 'my' ? k * 0.8 : Math.min(1, k * 1.4))); }
+    const s = (v.sacudir || 0) * 0.35; camera.position.set(cam.x + Math.sin(t * 61) * s, cam.y + Math.sin(t * 47) * s, cam.z); camera.lookAt(cam.mx, cam.my, cam.mz); relleno.position.set(camera.position.x, camera.position.y + 2, camera.position.z); relleno.target.position.set(c.x, 1, 0);   /* el relleno sale de la cámara: el corredor se lee de frente y de espalda */
     R.render(scene, camera);
   }
+  function mezclar(a, b, t) { return a + (b - a) * t; }
   function limpiar() { for (const [, g] of usados) soltar(g); usados.clear(); volando.length = 0; }
   /* Equipos lentos: primero baja la resolución, luego las sombras */
   /* Calidad: se recuerda en el equipo; sin tarjeta gráfica se empieza en la más liviana */

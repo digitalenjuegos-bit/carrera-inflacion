@@ -4,6 +4,10 @@
    Esqueleto articulado y animado por fórmulas. Un contorno de luz suave (rim) lo despega del fondo en todas las zonas. */
 import * as THREE from 'three';
 import { Pieza, GEO, MAT, redonda } from './piezas.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+/* Modelo hecho en Blender (modelos/nino.py → juego/nino.glb). Si no carga, queda el niño armado en código */
+const URL_NINO = new URL('./nino.glb', import.meta.url).href;
 
 const C = { piel: '#f0b48a', piel2: '#d8906c', chaq: '#c4482b', chaq2: '#9c351d', gris: '#7d7772', gris2: '#5f5a56', pant: '#5b6470', pant2: '#4b535e',
   lona: '#bf452f', blanco: '#f4f0e8', suela: '#ddd2c1', pelo: '#7a4527', pelo2: '#5c321b', ceja: '#4e2a16', moch: '#1f9e94', moch2: '#167a71' };
@@ -31,7 +35,7 @@ function materialRim(base) {
 export function crearCorredor() {
   const raiz = new THREE.Group(), cuerpo = new THREE.Group(); raiz.add(cuerpo);
   const H = (padre, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); padre.add(g); return g; };
-  const vestir = (nodo, f) => { const P = new Pieza(); f(P); const g = P.hacer(); nodo.add(g); return g; };
+  const vestidos = new Map(), vestir = (nodo, f) => { const P = new Pieza(); f(P); const g = P.hacer(); nodo.add(g); if (!vestidos.has(nodo)) vestidos.set(nodo, []); vestidos.get(nodo).push(g); return g; };
   const cadera = H(cuerpo, 0, 0.7, 0), tronco = H(cadera, 0, 0.04, 0), cabeza = H(tronco, 0, 0.5, -0.02), mochila = H(tronco, 0, 0.25, 0.2);
   const cara = H(cabeza, 0, -0.02, 0); cara.scale.setScalar(1.3);   /* cabeza de niño: grande, se lee bien desde atrás */
   const ojos = H(cara, 0, 0.19, -0.143); ojos.scale.set(1.05, 1.15, 0.9);
@@ -122,6 +126,17 @@ export function crearCorredor() {
     });
     return { s, m, r, p }; });
   raiz.traverse(o => { if (o.isMesh) o.material = materialRim(o.material); });
+  /* Cambia las piezas en código por las de Blender, articulación por articulación */
+  const nodos = { cadera, tronco, cara, ojos, mochila };
+  brazos.forEach(({ h, c }, i) => { nodos['h' + i] = h; nodos['c' + i] = c; }); piernas.forEach(({ m, r, p }, i) => { nodos['m' + i] = m; nodos['r' + i] = r; nodos['p' + i] = p; });
+  const cargado = new Promise(listo => new GLTFLoader().load(URL_NINO, gltf => {
+    const piezas = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); (piezas[g] ||= []).push([o.geometry, mat]); });
+    for (const g in piezas) { const nodo = nodos[g]; if (!nodo) continue;
+      for (const v of vestidos.get(nodo) || []) nodo.remove(v);
+      const porMat = {}; for (const [geo, mat] of piezas[g]) (porMat[mat] ||= []).push(geo);   /* una malla por material: menos llamadas de dibujo */
+      for (const mat in porMat) { const geo = porMat[mat].length > 1 ? mergeGeometries(porMat[mat].map(x => x.index ? x.toNonIndexed() : x)) : porMat[mat][0];
+        const m = new THREE.Mesh(geo, materialRim(MAT[mat] || MAT.mate)); m.castShadow = mat === 'mate' && g !== 'ojos'; m.receiveShadow = mat === 'mate'; nodo.add(m); } }
+    listo(true); }, undefined, () => listo(false)));
 
   let fase = 0, parpado = 2.5; const pose = { corre: 1, salta: 0, agacha: 0, golpe: 0, iman: 0, festeja: 0 };
   /* e = { vel, enSuelo, vy, agacha, golpe (0–1), lado (velocidad lateral), quieto, iman, festeja } */
@@ -163,5 +178,5 @@ export function crearCorredor() {
   }
   /* dónde está la punta del imán en el mundo (para que las monedas vuelen ahí) */
   const mano = v => { raiz.updateMatrixWorld(true); return puntaIman.getWorldPosition(v); };
-  return { raiz, animar, mano, saludar: () => { } };
+  return { raiz, animar, mano, cargado, saludar: () => { } };
 }

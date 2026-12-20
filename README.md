@@ -41,4 +41,10 @@ No está publicado. Para publicar, adaptar `scripts/publicar.sh` de la skill del
 
 ## Personaje
 
-Un niño de unos 10 años: pelo castaño despeinado, chaqueta roja con capucha abierta sobre buzo gris, pantalón gris con basta doblada, zapatillas de lona y la mochila-alcancía. Hecho con piezas en código (`juego/corredor.js`); se revisa en `qa/personaje.html`.
+Un niño de unos 10 años: pelo castaño despeinado, chaqueta roja con capucha abierta sobre buzo gris, pantalón gris con basta doblada, zapatillas de lona y la mochila-alcancía.
+
+Se modela en **Blender** desde código: `/Applications/Blender.app/Contents/MacOS/Blender -b -P modelos/nino.py` escribe `juego/nino.glb` (unos 24 000 triángulos, 0,5 MB).
+Cada pieza se arma con formas simples, Blender las funde en una superficie suave (remallado por vóxeles), la suaviza, la aligera y le hornea la oclusión ambiental en los colores de los vértices.
+Las piezas se llaman `<articulación>__<material>__n` y `juego/corredor.js` las pega a la articulación del mismo nombre, así que la animación por fórmulas sigue igual. Si el archivo no carga, queda el niño armado en código.
+Lecciones: las esferas deben tener los polos cerrados y las formas sus caras hacia afuera (si no, el remallado deja hoyos), y los mechones necesitan muchas gotas juntas (con pocas, vistos de punta parecen anillos).
+Se revisa en `qa/personaje.html` (con `?codigo` muestra el respaldo en código).

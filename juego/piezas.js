@@ -165,5 +165,60 @@ export function crearObstaculos() {
     P.add(redonda(1.9, 0.14, h, 0.04), '#d7a45f', [0, 1.28, L / 2], 1, [a, 0, 0]); for (let k = 0; k < 9; k++) P.caja('#a8753a', [0, 0.16 + k * 0.28, L - 0.35 - k * 0.54], [1.9, 0.07, 0.1], [a, 0, 0]);
     for (const x of [-0.85, 0.85]) { P.caja('#ffd23f', [x, 1.36, L / 2], [0.12, 0.08, h], [a, 0, 0], 'luz'); for (const [z, y] of [[0.3, 2.3], [1.8, 1.55], [3.2, 0.85]]) P.caja('#8a5f31', [x, y / 2, z], [0.12, y, 0.12]); }
     o.rampa = P.hacer(); }
+
+  /* ══ Pila de precios: cuatro pisos de cajas; la escena muestra más pisos a medida que el corredor se acerca ══ */
+  { const g = new THREE.Group(), alturas = [0, 0.6, 0.9, 1.2, 1.45], precios = ['$5', '$9', '$14', '$20'], cajaC = ['#c9934f', '#b98247', '#d6a25a', '#a8733e'];
+    for (let k = 0; k < 4; k++) { const P = new Pieza(), y0 = alturas[k], y1 = alturas[k + 1], h = y1 - y0, w = 1.9 - k * 0.12;
+      for (const x of [-w / 4, w / 4]) { P.add(redonda(w / 2 - 0.05, h - 0.04, 1.0 - k * 0.05, 0.03), cajaC[(k + (x > 0 ? 1 : 0)) % 4], [x, y0 + h / 2, -0.55], 1, null, 'mate', 0.15); P.caja('#7c5730', [x, y0 + h / 2, -0.04 + k * 0.025], [w / 2 - 0.2, 0.05, 0.02]); }
+      const piso = P.hacer(); const t = cartel(lienzo(160, 96, q => { q.fillStyle = '#ffe07a'; q.beginPath(); q.moveTo(0, 48); q.lineTo(30, 4); q.lineTo(156, 4); q.lineTo(156, 92); q.lineTo(30, 92); q.closePath(); q.fill(); q.fillStyle = '#b3261e'; q.font = '900 54px system-ui'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(precios[k], 96, 52); q.fillStyle = '#7a2fc0'; q.beginPath(); q.arc(20, 48, 7, 0, 7); q.fill(); }), 0.62, Math.min(0.37, h * 0.9), 0.45);
+      t.position.set(k % 2 ? 0.42 : -0.42, y0 + h / 2, 0.03 + k * 0.025); piso.add(t);
+      if (k === 3) { const f = cartel(letrero('▲', { w: 128, h: 128, fondo: '#b3261e', tinta: '#ffffff', tam: 0.8 }), 0.42, 0.42, 0.6); f.position.set(0, y1 + 0.3, -0.4); piso.add(f); }
+      g.add(piso); }
+    o.precios = g; }
+
+  /* ══ Carrito que se cruza: el mismo puesto con balizas y una flecha luminosa hacia el carril al que va ══ */
+  { const g = o.carrito.clone(), baliza = new THREE.MeshBasicMaterial({ color: '#ffae1a' }); baliza.userData.propio = false;
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(GEO.esf, curvar(baliza)); b.scale.setScalar(0.3); b.position.set(s * 0.95, 2.78, 0.15); b.name = s < 0 ? 'izq' : 'der'; g.add(b); }
+    const fl = cartel(letrero('➜', { w: 256, h: 128, fondo: '#1b2540', tinta: '#ffae1a', borde: '#ffae1a', tam: 0.9 }), 1.2, 0.6, 0.9); fl.position.set(0, 3.25, 0.1); fl.name = 'flecha'; g.add(fl);
+    o.carritoMov = g; }
+
+  /* ══ Obra: cabecera con barrera y letrero, y tramos de 12 m con conos y vallas ══ */
+  { const P = new Pieza();
+    for (const s of [-1, 1]) { P.caja('#e9edf0', [s * 1.0, 0.65, 0], [0.12, 1.3, 0.12]); P.caja('#39424e', [s * 1.0, 0.04, 0], [0.5, 0.08, 0.6]); }
+    for (let k = 0; k < 6; k++) { P.caja(k % 2 ? '#ffffff' : '#e8402c', [-0.84 + k * 0.336, 1.05, 0.04], [0.336, 0.3, 0.08]); P.caja(k % 2 ? '#e8402c' : '#ffffff', [-0.84 + k * 0.336, 0.55, 0.04], [0.336, 0.22, 0.08]); }
+    for (const s of [-1, 1]) P.add(GEO.esf, '#ffae1a', [s * 1.0, 1.42, 0], 0.22, null, 'luz');
+    const g = P.hacer(), t = cartel(letrero('OBRA', { w: 512, h: 256, fondo: '#ffcf3a', tinta: '#1b2540', borde: '#1b2540', sub: 'CARRIL CERRADO', tam: 0.48 }), 1.5, 0.75, 0.45); t.position.set(0, 1.95, 0.02); g.add(t);
+    const P2 = new Pieza(); P2.caja('#d9c3a4', [0, 2.6, 0], [0.08, 1.6, 0.08]); g.add(P2.hacer());
+    o.obraIni = g; }
+  { const P = new Pieza(), L = 12;
+    P.caja('#6e5238', [0, 0.03, -L / 2], [1.7, 0.06, L], null, 'mate');   /* zanja de tierra */
+    for (let z = 0.6; z < L; z += 2.4) for (const s of [-1, 1]) { P.add(GEO.cono, '#ff6a1a', [s * 0.85, 0.38, -z], [0.42, 0.75, 0.42]); P.add(GEO.cil, '#ffffff', [s * 0.85, 0.42, -z], [0.3, 0.1, 0.3]); P.caja('#2a2f36', [s * 0.85, 0.02, -z], [0.5, 0.04, 0.5]); }
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) P.caja(k % 2 ? '#ffffff' : '#ff6a1a', [s * 0.98, 1.0, -1.2 - k * 2], [0.06, 0.18, 2]);
+    for (let k = 0; k < 2; k++) { const z = -3.5 - k * 6; P.add(GEO.esf, '#8a6a48', [-0.2 + k * 0.4, 0.15, z], [1.1, 0.6, 1.4]); P.add(GEO.esf, '#9a7a56', [0.25 - k * 0.5, 0.3, z - 1.2], [0.7, 0.5, 0.8]); }
+    P.caja('#f2b632', [0.2, 0.55, -7.5], [0.7, 0.5, 1.2], null, 'brillo'); P.add(GEO.cil, '#2a2f36', [0.2, 0.2, -7.0], [0.35, 0.2, 0.35], [0, 0, Math.PI / 2]);
+    o.obra = P.hacer(); }
+
+  /* ══ Peatón imprudente: cruza mirando el celular. Mira hacia +x; la escena lo gira según hacia dónde camina ══ */
+  { const g = new THREE.Group(), P = new Pieza(), piel = '#c58c5c';
+    P.add(redonda(0.34, 0.6, 0.46, 0.12), '#f2b632', [0, 1.2, 0]);                         /* camiseta */
+    P.add(redonda(0.36, 0.14, 0.48, 0.05), '#27436b', [0, 0.88, 0]);                        /* cintura */
+    P.add(GEO.esf, piel, [0.02, 1.68, 0], [0.32, 0.34, 0.3]); P.add(GEO.esf, '#2a1a14', [-0.03, 1.76, 0], [0.34, 0.24, 0.32]);   /* cabeza y pelo */
+    P.add(GEO.esf, '#1b1b1b', [0.06, 1.66, 0], [0.05, 0.05, 0.3]);                          /* audífonos */
+    P.add(GEO.cil6, '#f2b632', [0.14, 1.3, 0.24], [0.1, 0.34, 0.1], [0, 0, -1.0]); P.add(GEO.esf, piel, [0.3, 1.2, 0.2], 0.12);   /* brazo con el celular, cabeza gacha */
+    P.caja('#20242a', [0.34, 1.27, 0.16], [0.05, 0.22, 0.13], [0, 0, 0.5]);
+    P.add(GEO.cil6, '#f2b632', [0, 1.15, -0.27], [0.1, 0.5, 0.1]); P.add(GEO.esf, piel, [0, 0.88, -0.27], 0.1);
+    g.add(P.hacer());
+    const cel = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.17), new THREE.MeshBasicMaterial({ color: '#9fe3ff', side: THREE.DoubleSide })); cel.position.set(0.31, 1.28, 0.16); cel.rotation.set(0, -Math.PI / 2, 0.5); g.add(cel);
+    for (const s of [-1, 1]) { const PL = new Pieza(); PL.add(GEO.cil6, '#27436b', [0, -0.4, 0], [0.15, 0.8, 0.15]); PL.add(GEO.esfB, '#f7f3e8', [0.07, -0.82, 0], [0.24, 0.12, 0.15]);
+      const pierna = PL.hacer(); pierna.position.set(0, 0.86, s * 0.1); pierna.name = s < 0 ? 'p0' : 'p1'; g.add(pierna); }
+    o.peaton = g; }
+
+  /* ══ Peaje de impuestos: arco sobre un carril con cortina roja translúcida ══ */
+  { const P = new Pieza();
+    for (const s of [-1, 1]) { P.add(redonda(0.32, 3.7, 0.32, 0.06), '#f4ead2', [s * 1.12, 1.85, 0]); P.add(GEO.esf, '#ff5c5c', [s * 1.12, 3.9, 0], 0.32, null, 'luz'); P.caja('#39424e', [s * 1.12, 0.05, 0], [0.6, 0.1, 0.6]); }
+    P.add(redonda(2.8, 0.3, 0.5, 0.08), '#b3261e', [0, 3.6, 0], 1, null, 'brillo');
+    const g = P.hacer(), t = cartel(letrero('IMPUESTO', { w: 512, h: 256, fondo: '#b3261e', tinta: '#ffffff', borde: '#ffd23f', sub: 'pasar cuesta 15 %', tam: 0.42 }), 2.0, 1.0, 0.55); t.position.set(0, 2.95, 0.2); g.add(t);
+    const v = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), curvar(new THREE.MeshBasicMaterial({ color: '#ff4a4a', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }))); v.position.set(0, 1.2, 0); g.add(v);
+    o.peaje = g; }
   return o;
 }

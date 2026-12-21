@@ -22,6 +22,15 @@ export const sonar = {
   meta() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tono(f, i > 4 ? 0.45 : 0.16, { tipo: 'triangle', vol: 0.12, a: i * 0.11 })); },
   estacion() { [659, 523, 784].forEach((f, i) => tono(f, 0.3, { vol: 0.12, a: i * 0.16 })); }, cuenta(ya) { tono(ya ? 880 : 440, ya ? 0.4 : 0.14, { tipo: 'square', vol: 0.05 }); }
 };
+/* Tormenta: trueno (crujido + retumbo largo), silbido de viento y lluvia continua */
+export function trueno() { const c = ac(); if (!c || mudo) return; const t = c.currentTime; ruido(0.22, 0.35, 2600, t); ruido(2.4, 0.55, 90, t + 0.12); ruido(1.6, 0.3, 160, t + 0.4); }
+export function viento() { const c = ac(); if (!c || mudo) return; const t = c.currentTime; for (let k = 0; k < 4; k++) ruido(0.5, 0.07, 500 + k * 260, t + k * 0.18); }
+let lluviaS = null;
+export function lluvia(si) {
+  const c = ac(); if (!c) return;
+  if (si && !lluviaS && !mudo) { ruido(0.01, 0.0001, 1000); const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = ruidoB; s.loop = true; f.type = 'highpass'; f.frequency.value = 2200; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.06, c.currentTime + 1.2); s.connect(f).connect(g).connect(bus); s.start(); lluviaS = { s, g }; }
+  else if (!si && lluviaS) { const { s, g } = lluviaS; lluviaS = null; g.gain.setTargetAtTime(0.0001, c.currentTime, 0.4); s.stop(c.currentTime + 2); }
+}
 /* Base rítmica original en la menor; suena solo mientras se corre */
 let proxima = 0, pasoM = 0, sonando = false; const BAJO = [110, 110, 87.3, 98], MEL = [0, 7, 12, 7, 3, 12, 10, 7, 0, 7, 15, 12, 10, 7, 3, 5];
 export function musica(si) { sonando = si; if (si && ac()) proxima = Math.max(proxima, ctx.currentTime + 0.05); }

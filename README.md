@@ -18,7 +18,9 @@ Calentamiento → estación 1 (pregunta) → tramo → estación 2 → … → p
 - **Ingreso nominal y real:** monedas ÷ índice de precios × 100. Los precios suben 0,22 puntos por segundo, 3 por tropiezo y 8 si te alcanza la ola. Acertar los baja 4 y da monedas dobles 8 s; fallar los sube 4.
 - **Decisión de cada tramo (un carril cada una):** ahorrar la mitad (+10 % en la estación), invertir la mitad (+40 % sin choques, −20 % si chocas) o gastar 20 en un escudo.
 - **Ayudas:** subsidio (imán de monedas) y tasa de interés (congela los precios y aleja la ola).
-- **Ranking:** aciertos (ocultos), tiempo de respuesta, ingreso real, menos tropiezos. Ajuste por ADA: «Ritmo de la carrera».
+- **Ranking:** aciertos (ocultos), ingreso real, tiempo de respuesta, menos tropiezos. En la sala en línea el puesto sale solo del ingreso real (llegar antes no da ventaja). Ajuste por ADA: «Ritmo de la carrera» (Suave, Normal, Rápido o Desafío).
+- **Desafío:** más rápido (×1,2), lo difícil llega antes y con menos respiro; cada tropiezo quita 12 % de las monedas y la ola, si alcanza, se lleva un tercio. En todos los ritmos: racha (cada tramo sin tropezar multiplica las monedas hasta x4) y obstáculos nuevos: pila de precios que crece, carrito que se cruza de carril, obra que cierra un carril, tren de buses con huecos, peaje que cobra 15 % y peatón que cruza mirando el celular. La primera vez que asoma cada uno, un aviso explica cómo pasarlo.
+- **Tormenta** (en puntos fijos, más seguida en Desafío): truenos de aviso, lluvia con piso mojado (cambiar de carril cuesta más) y choque de oferta (los precios suben más rápido); ráfagas que avisan ~1 s antes y empujan un carril (3 en Normal, 5 en Desafío). Pulsar hacia el lado contrario durante el aviso la aguanta, y nunca empuja hacia algo a menos de 0,55 s. Reglas en `motor.js` (`crearTormenta`), efectos en `escena.js` y `juego.js` (`clima`).
 - Al recargar se continúa desde la última estación (el tramo vuelve a empezar con la economía guardada).
 
 ## Archivos
@@ -37,7 +39,7 @@ No está publicado. Para publicar, adaptar `scripts/publicar.sh` de la skill del
 - El respiro entre patrones baja de 1,5 s a 0,65 s; los buses que vienen de frente llegan cada vez más rápido (de 1,4 a 2,3 veces) y cada patrón se aprieta a medida que sube la dificultad.
 - Los patrones exigentes (saltar y enseguida agacharse, zigzag de carritos, buses que vienen de frente a los dos lados, carrera sobre techos) se desbloquean por etapas y salen más seguido al final. En el último quinto aparecen encadenados de nivel 5 (valla, toldo y cajas en fila entre dos buses que vienen de frente; zigzag largo de carritos; techo de bus y bajada con buses en contra).
 - El orden sale de una semilla del código de la ADA: igual para todo el curso (ranking justo), distinto entre ADAs. Desde la mitad de la evaluación, vallas y cajas se intercambian al azar.
-- `node qa/motor-test.mjs` comprueba que todo tramo se pase sin chocar con 4 semillas y 3 ritmos, y también con una sola acción cada 0,35 s a la velocidad más alta; imprime la curva por tramo.
+- `node qa/motor-test.mjs` (o `sh qa/motor-test-rapido.sh`, sus cuatro partes a la vez) comprueba que todo tramo se pase sin chocar con 4 semillas y 4 ritmos (Desafío incluido), y también con una sola acción cada 0,35 s a la velocidad más alta; imprime la curva por tramo.
 
 ## Personaje
 

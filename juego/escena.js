@@ -1,7 +1,7 @@
 /* Escena 3D: malecón al atardecer, corredor, obstáculos, monedas y la ola de la inflación.
    Solo dibuja; las reglas están en motor.js. El corredor se queda en z = 0 y el mundo avanza hacia la cámara. */
 import * as THREE from 'three';
-import { CARRIL, MOV, RAMPA, relativo } from './motor.js';
+import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePeaton } from './motor.js';
 import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
 import { crearCorredor, contorno } from './corredor.js';
@@ -41,6 +41,7 @@ export function crearEscena(canvas) {
     g.fillStyle = '#f5efe2'; g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h);
   }, 7, 7, 1024, 1024);
   desplaza(plano(-3.55, 3.55, 0, calle), 7);
+  let expBase = 1.12; const luzBase = { hemi: 0.75, sol: 2.7, niebla: new THREE.Color(), near: 55, far: 178 }, GRIS = new THREE.Color('#58606f');
   const aceraI = plano(-6.9, -3.75, 0.16, new THREE.MeshStandardMaterial()), aceraD = plano(3.75, 7.4, 0.16, new THREE.MeshStandardMaterial()); desplaza(aceraI, 4); desplaza(aceraD, 4);
   const normal = lienzo(256, 256, (g, w, h) => {   /* oleaje: mapa de normales hecho con senos que encajan al repetirse */
     const d = g.createImageData(w, h), P2 = Math.PI * 2 / w, r = azar(9), o = Array.from({ length: 42 }, () => { const f = 2 + Math.floor(r() * 20), a = (r() - 0.5) * 2.2; return [Math.round(Math.sin(a) * f), Math.round(Math.cos(a) * f) || 1, r() * 7, 1 / Math.pow(f, 1.05)]; });
@@ -60,6 +61,7 @@ export function crearEscena(canvas) {
     const cielo = pintarCielo(Z); cielo.mapping = THREE.EquirectangularReflectionMapping; if (scene.background) scene.background.dispose(); scene.background = cielo;
     if (scene.environment) scene.environment.dispose(); scene.environment = pm.fromEquirectangular(cielo).texture;
     scene.fog.color.set(Z.niebla[0]); if (nivelG < 4) { scene.fog.near = Z.niebla[1]; scene.fog.far = Z.niebla[2]; }
+    luzBase.hemi = Z.hemi[2]; luzBase.sol = Z.luz[1]; expBase = Z.exp; luzBase.niebla.set(Z.niebla[0]); luzBase.near = scene.fog.near; luzBase.far = scene.fog.far;
     hemi.color.set(Z.hemi[0]); hemi.groundColor.set(Z.hemi[1]); hemi.intensity = Z.hemi[2]; sol.color.set(Z.luz[0]); sol.intensity = Z.luz[1]; relleno.intensity = Z.relleno; R.toneMappingExposure = Z.exp; brilloLuz.value = Z.brillo; contorno.value.set(Z.hemi[0]).multiplyScalar(z === 3 ? 0.75 : z === 2 ? 0.5 : 0.3);
     const [pi, pd] = acerasZ[Z.id] ||= ACERAS[Z.id].map(f => piso(f, 3, 4, 512, 512)); aceraI.material = pi; aceraD.material = pd;
     rio.visible = Z.rio; tierraI.visible = !Z.rio; lanchas.forEach(l => { l.visible = Z.rio; });
@@ -101,6 +103,12 @@ export function crearEscena(canvas) {
   const gota = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 16, 12), curvar(new THREE.MeshStandardMaterial({ color: '#8b35e0', roughness: 0.16, metalness: 0.1, emissive: '#4c0f96', emissiveIntensity: 0.55 })), NB); gota.frustumCulled = false; gota.castShadow = true; ola.add(gota);
   const etiq = ['$2', '$4', '$8', '▲', '$9', '▲'].map((t, i) => { const c = cartel(lienzo(128, 160, g => { g.fillStyle = '#ffe07a'; g.beginPath(); g.moveTo(64, 4); g.lineTo(122, 44); g.lineTo(122, 156); g.lineTo(6, 156); g.lineTo(6, 44); g.fill(); g.fillStyle = '#7a2fc0'; g.beginPath(); g.arc(64, 34, 8, 0, 7); g.fill(); g.font = '900 62px system-ui'; g.textAlign = 'center'; g.fillText(t, 64, 122); }), 0.62, 0.78, 0.4); c.material.transparent = true; c.material.alphaTest = 0.5; c.userData.k = i; ola.add(c); return c; });
 
+  /* ══════════ Lluvia: gotas alargadas alrededor de la cámara; caen, vienen hacia ti y se inclinan con el viento ══════════ */
+  const NL = 620, gotas = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 1.1, 0.035), new THREE.MeshBasicMaterial({ color: '#e8f1ff', transparent: true, opacity: 0.6, depthWrite: false, fog: false }), NL), gv = [];
+  gotas.frustumCulled = false; gotas.visible = false; gotas.count = 0; scene.add(gotas);
+  for (let i = 0; i < NL; i++) gv.push({ x: (Math.random() - 0.5) * 24, y: Math.random() * 15, z: -48 + Math.random() * 56, v: 0.85 + Math.random() * 0.3 });
+  let tormentaK = 0;
+
   /* ══════════ Partículas ══════════ */
   const NP = 130, parts = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.1), curvar(new THREE.MeshBasicMaterial({ color: '#ffffff' })), NP), pv = Array.from({ length: NP }, () => ({ v: 0 })); parts.frustumCulled = false; scene.add(parts); let ip = 0; const _col = new THREE.Color();
   for (let i = 0; i < NP; i++) parts.setColorAt(i, _col.set('#fff'));
@@ -131,9 +139,21 @@ export function crearEscena(canvas) {
     const vivos = new Set();
     if (nivel) for (const o of nivel.obs) {
       const r = relativo(o, dl); if (r > 170 || r + o.largo < -9) continue;
-      const poner = (clave, tipo, z) => { vivos.add(clave); let g = usados.get(clave); if (!g) { g = pedir(tipo); usados.set(clave, g); } g.position.set((o.carril - 1) * CARRIL, 0, z); return g; };
+      const poner = (clave, tipo, z) => { vivos.add(clave); let g = usados.get(clave); if (!g) { g = pedir(tipo); usados.set(clave, g); } g.position.set(xObs(o, r), 0, z); return g; };
+      if (o.tipo === 'obra') {   /* cabecera y tramos de 12 m a lo largo de todo el carril cerrado */
+        poner('i' + o.id, 'obraIni', -r); for (let k = 0; k * 12 < o.largo; k++) { const zk = r + k * 12; if (zk > 170 || zk + 12 < -9) continue; const s = poner('o' + o.id + '_' + k, 'obra', -zk); s.scale.z = Math.min(1, (o.largo - k * 12) / 12); }
+        continue; }
       const g = poner(o.id, o.tipo === 'bus' && o.mov ? 'busMov' : o.tipo, -r - (o.tipo === 'cajas' ? 0.55 : o.tipo === 'valla' || o.tipo === 'toldo' ? 0.2 : 0));
       if (o.rampa) poner('r' + o.id, 'rampa', -r);
+      if (o.tipo === 'precios' && !o.roto) { const n = pisoPrecios(r); g.children.forEach((p, k) => { p.visible = k <= n; p.scale.y = 1; });
+        if (o.n !== n) { o.n = n; o.pop = 0; } o.pop = Math.min(1, (o.pop ?? 1) + dt * 5); const p = g.children[n]; if (p && o.pop < 1) p.scale.set(1, 0.6 + 0.4 * o.pop + Math.sin(o.pop * Math.PI) * 0.25, 1); }
+      if (o.tipo === 'carritoMov') { const u = avanceCruce(r), s = Math.sign(o.hacia - o.carril), on = Math.floor(t * 7) % 2 === 0 && u < 1;
+        g.rotation.y = -s * Math.sin(u * Math.PI) * 0.4; g.getObjectByName('izq').visible = on && s < 0; g.getObjectByName('der').visible = on && s > 0; const f = g.getObjectByName('flecha'); f.visible = u < 1 && (on || r > 26); f.scale.x = s; }
+      if (o.tipo === 'peaton') {   /* camina hacia su lado; al llegar a su carril se queda mirando el celular */
+        const u = avancePeaton(r), anda = u > 0 && u < 1, s = Math.sign(o.hacia - o.carril) || 1, f = t * 9 + o.id;
+        g.rotation.y = s > 0 ? 0 : Math.PI; g.position.y = anda ? Math.abs(Math.sin(f)) * 0.05 : 0;
+        g.getObjectByName('p0').rotation.z = anda ? Math.sin(f) * 0.5 : 0; g.getObjectByName('p1').rotation.z = anda ? -Math.sin(f) * 0.5 : 0; }
+      if (o.tipo === 'peaje') g.children[g.children.length - 1].material.opacity = o.cobrado ? 0.05 : 0.2 + Math.sin(t * 4) * 0.06;
       if (o.roto) { o.tr = (o.tr || 0) + dt; g.position.y = o.tr * 5 - 9 * o.tr * o.tr; g.position.x += o.tr * 3 * (o.carril === 0 ? -1 : 1); g.rotation.set(-o.tr * 7, 0, o.tr * 4); if (o.tr > 1.2) g.visible = false; }
     }
     for (const [k, g] of usados) if (!vivos.has(k)) { soltar(g); usados.delete(k); }
@@ -152,6 +172,21 @@ export function crearEscena(canvas) {
     const o = v.ola / 100; ola.visible = !v.portada && !v.estacion && !v.llegada && o > 0.02; const zo = 3.9 - o * 2.2;
     for (let i = 0; i < NB; i++) { const u = (i % 16) / 15, f = Math.floor(i / 16), x = -3.6 + u * 7.2, a = Math.sin(t * 5 + i * 1.7); D.position.set(x, -0.05 + f * (0.26 + o * 0.2) + a * 0.12 + o * 0.75, zo + f * 0.45 + Math.sin(t * 3 + i) * 0.12); D.rotation.set(0, 0, 0); const e = 0.75 + 0.28 * Math.sin(i * 2.3) + a * 0.1; D.scale.set(e * (0.8 + o * 0.25), e * (0.6 + o * 0.5), e * 0.7); D.updateMatrix(); gota.setMatrixAt(i, D.matrix); } gota.instanceMatrix.needsUpdate = true;
     etiq.forEach((g, i) => { const u = (t * 0.7 + i / 6) % 1; g.position.set(-3 + i * 1.2 + Math.sin(t * 2 + i) * 0.2, 0.4 + o * 0.6 + Math.sin(u * Math.PI) * (0.5 + o * 0.7), zo - 0.2 - u * 0.6); g.rotation.set(0, Math.sin(t * 2 + i) * 0.5, Math.sin(t * 3 + i * 2) * 0.4); });
+
+    /* Tormenta: menos luz, niebla gris, calle brillante de mojada y lluvia (en equipos lentos, menos gotas) */
+    const kL = v.lluvia || 0, fl = v.flash || 0, vi = v.viento || 0;
+    if (kL > 0.001 || fl > 0.001 || tormentaK > 0.001) {
+      hemi.intensity = luzBase.hemi * (1 - 0.5 * kL) + fl * 1.6; sol.intensity = luzBase.sol * (1 - 0.78 * kL) + fl * 2.2; R.toneMappingExposure = expBase * (1 - 0.22 * kL) + fl * 0.4;
+      scene.fog.color.copy(luzBase.niebla).lerp(GRIS, 0.62 * kL); if (nivelG < 4) { scene.fog.near = luzBase.near * (1 - 0.35 * kL); scene.fog.far = luzBase.far * (1 - 0.3 * kL); }
+      calle.roughness = 0.78 - 0.42 * kL; calle.metalness = 0.28 * kL;
+    }
+    tormentaK = Math.max(kL, fl);
+    gotas.visible = kL > 0.02;
+    if (gotas.visible) { const n = Math.floor((nivelG >= 3 ? 260 : NL) * kL), avanza = (c.vel || 10) * dt; gotas.count = n;
+      for (let i = 0; i < n; i++) { const g = gv[i]; g.y -= 26 * g.v * dt; g.z += avanza; g.x += vi * 9 * dt;
+        if (g.y < 0 || g.z > 8 || Math.abs(g.x) > 13) { g.y = 9 + Math.random() * 6; g.z = -48 + Math.random() * 50; g.x = (Math.random() - 0.5) * 24 - vi * 4; }
+        D.position.set(g.x, g.y, g.z); D.rotation.set(0.12, 0, -vi * 0.45); D.scale.set(1, 1, 1); D.updateMatrix(); gotas.setMatrixAt(i, D.matrix); }
+      gotas.instanceMatrix.needsUpdate = true; gotas.material.opacity = 0.6 * Math.min(1, kL * 1.4); }
 
     /* Partículas */
     for (let i = 0; i < NP; i++) { const p = pv[i]; if (p.v > 0) { p.v -= dt; p.vy -= 11 * p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; D.position.set(p.x, p.y, p.z); D.rotation.set(t * 5 + i, i, 0); D.scale.setScalar(Math.max(0, p.v) * 1.8); } else D.scale.setScalar(0); D.updateMatrix(); parts.setMatrixAt(i, D.matrix); } parts.instanceMatrix.needsUpdate = true;

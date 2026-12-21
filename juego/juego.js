@@ -12,7 +12,7 @@ import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-h
 import * as M from './motor.js';
 import { crearEscena } from './escena.js';
 import { ZONAS, zonaDe } from './zonas.js';
-import { sonar, musica, alternarMudo, estaMudo } from './sonido.js';
+import { sonar, musica, alternarMudo, estaMudo, trueno, viento, lluvia } from './sonido.js';
 
 const $ = id => document.getElementById(id);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -21,7 +21,7 @@ if (!E3) document.body.insertAdjacentHTML('afterbegin', '<p class="ev-card" styl
 
 /* ══════════ Estado de pantalla ══════════ */
 let fase = 'portada', corredor = M.nuevoCorredor(), nivel = null, ec = M.economiaInicial(), recorrido = 0, sacudir = 0, pausado = false, docente = false, entradas = [], tiempoMs = 0, ultimo = performance.now(), acum = 0;
-let tramoN = 0, sesion = null, N = 1, ritmo = 1, semilla = 0, st = null, vel = null; const respondidas = new Set();
+let tramoN = 0, sesion = null, N = 1, ritmo = 1, desafio = false, semilla = 0, st = null, vel = null; const respondidas = new Set();
 const PASO = 1 / 60;
 const otros = new Map(); let tablero = null;   /* sala en línea (ver más abajo) */
 
@@ -35,7 +35,8 @@ function cuadro(ahora) {
     if (fase === 'estacion' || fase === 'llegada') trotar(dt);
     sacudir = Math.max(0, sacudir - dt * 2);
   }
-  E3.dibujar({ companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: fase === 'llegada' && llegadaT > 1.1, iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  clima(parado ? 0 : dt);
+  E3.dibujar({ lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: fase === 'llegada' && llegadaT > 1.1, iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
   if (fase === 'corre') { hud(); medir(dt); }
 }
 /* En la estación el corredor no se detiene: trota despacio mientras se responde. En la meta frena y celebra. */
@@ -50,6 +51,20 @@ function trotar(dt) {
   c.agacha = 0; c.inmune = 0; c.iman = Math.max(0, c.iman - dt); c.tasa = Math.max(0, c.tasa - dt); c.ola = Math.max(0, c.ola - 40 * dt);
   const dx = (c.carril - 1) * M.CARRIL - c.x; c.x += Math.max(-dt * 10, Math.min(dt * 10, dx));
 }
+/* Tormenta en pantalla: cielo oscuro, relámpagos de ambiente y flecha de la ráfaga */
+let lluviaK = 0, flash = 0, vientoK = 0, proxRayo = 0;
+function clima(dt) {
+  const enTormenta = fase === 'corre' && corredor.lluvia, raf = nivel && nivel.tormenta && nivel.tormenta.raf[corredor.ri || 0];
+  lluviaK += ((enTormenta ? 1 : 0) - lluviaK) * Math.min(1, dt * 1.1); if (lluviaK < 0.003) lluviaK = 0;
+  if (enTormenta && dt) { proxRayo -= dt; if (proxRayo <= 0) { proxRayo = 3 + Math.random() * 4; flash = 0.7; setTimeout(trueno, 250 + Math.random() * 500); } }
+  flash = Math.max(0, flash - dt * 3.2); const fv = flash > 0.05 && Math.floor(flash * 9) % 2 ? flash : flash * 0.4;
+  vientoK += ((fase === 'corre' && corredor.rAviso && raf ? raf.dir : 0) - vientoK) * Math.min(1, dt * 4);
+  $('ciNubes').style.opacity = (lluviaK * 0.62).toFixed(3); $('ciRayo').style.opacity = (fv * 0.75).toFixed(3);
+  const av = $('ciViento'), ver = fase === 'corre' && corredor.rAviso && !corredor.resiste && raf;
+  if (ver && !av.classList.contains('ver')) { const d = raf.dir; av.className = 'ci-viento ver ' + (d > 0 ? 'der' : 'izq'); av.querySelector('b').textContent = d > 0 ? '💨➡' : '⬅💨';
+    av.querySelector('small').textContent = 'Ráfaga: ' + (tactil() ? (d > 0 ? 'desliza a la izquierda' : 'desliza a la derecha') : (d > 0 ? 'pulsa ←' : 'pulsa →')) + ' para aguantar'; }
+  else if (!ver && av.classList.contains('ver')) av.className = 'ci-viento';
+}
 /* Fundido corto para cambiar de zona sin detener la carrera */
 async function fundir(f) { const v = $('ciFundido'); v.classList.add('ver'); await espera(320); f(); await espera(80); v.classList.remove('ver'); }
 
@@ -57,26 +72,45 @@ async function fundir(f) { const v = $('ciFundido'); v.classList.add('ver'); awa
 let mt = 0, mn = 0; function medir(dt) { if (pausado || docente) return; mt += dt; mn++; if (mt > 3) { if (mn / mt < 30) E3.aliviar(); mt = mn = 0; } }
 
 function simular() {
-  const antes = corredor.dist, ev = M.paso(corredor, ec, nivel, PASO, entradas.shift() || null, { tramo: respondidas.size, total: N, ritmo });
+  const antes = corredor.dist, ev = M.paso(corredor, ec, nivel, PASO, entradas.shift() || null, { tramo: respondidas.size, total: N, ritmo, desafio });
   recorrido += corredor.dist - antes; st.metros += corredor.dist - antes; tiempoMs += PASO * 1000; const y = corredor.y + 1;
   if (reto && reto.id === 'techo' && corredor.enSuelo && corredor.y > 2) cumplir();
   for (const v of ev) {
     if (v.t === 'moneda') { sonar.moneda(); if (reto && reto.id === 'monedas' && ++reto.n >= reto.meta) cumplir(); }
     else if (v.t === 'salto') sonar.salto(); else if (v.t === 'agacha') sonar.agacha(); else if (v.t === 'lado') sonar.lado(); else if (v.t === 'cae' && v.fuerte) { sonar.cae(); E3.chispas(corredor.x, corredor.y + 0.1, 0, '#d9c3a4', 6, 0.5); }
-    else if (v.t === 'choque') { sonar.choque(); sacudir = 1; E3.chispas(corredor.x, y, -0.4, '#ffffff', 14); avisar(`Tropezaste con ${COMO[v.o.tipo][0]}: ${COMO[v.o.tipo][1]()}. Los precios suben 3 puntos.`, 'malo', 2800); if (reto && reto.id === 'limpio') reto.fallo = true; }
+    else if (v.t === 'choque') { sonar.choque(); sacudir = 1; E3.chispas(corredor.x, y, -0.4, '#ffffff', 14); if (v.perdio) E3.chispas(corredor.x, y, 0.3, '#ffc531', Math.min(24, 6 + v.perdio), 1.3);
+      avisar(`Tropezaste con ${COMO[v.o.tipo][0]}: ${COMO[v.o.tipo][1]()}. ${v.perdio ? `Pierdes ${monedas(v.perdio)} y` : 'Los precios'} ${v.perdio ? 'los precios suben' : 'suben'} 3 puntos.${v.racha ? ` Se acabó tu racha x${v.racha + 1}.` : ''}`, 'malo', 3000); if (reto && reto.id === 'limpio') reto.fallo = true; }
+    else if (v.t === 'impuesto') { sonar.roce(); if (v.monto) E3.chispas(corredor.x, y + 0.6, -0.2, '#ffc531', 8, 0.8); avisar(v.monto ? `Pasaste por el peaje: pagas ${monedas(v.monto)} de impuesto (15 %). El carril libre era más difícil.` : 'Pasaste por el peaje, pero no tenías monedas que pagar.', '', 2800); }
     else if (v.t === 'roce') { sonar.roce(); sacudir = 0.4; }
     else if (v.t === 'escudo') { sonar.escudo(); E3.chispas(corredor.x, y, -0.3, '#8fe3ff', 18); avisar('Tu escudo absorbió el golpe.'); }
-    else if (v.t === 'alcanzado') { sonar.alcanzado(); sacudir = 1; E3.chispas(corredor.x, y, 0.4, '#a855f7', 26); avisar('¡Te alcanzó la ola! Los precios suben 8 puntos: las mismas monedas compran menos.', 'malo', 3200); }
+    else if (v.t === 'alcanzado') { sonar.alcanzado(); sacudir = 1; E3.chispas(corredor.x, y, 0.4, '#a855f7', 26); avisar(v.perdio ? `¡Te alcanzó la ola! Se lleva ${monedas(v.perdio)} y los precios suben 8 puntos.` : '¡Te alcanzó la ola! Los precios suben 8 puntos: las mismas monedas compran menos.', 'malo', 3200); }
     else if (v.t === 'poder') { sonar.poder(); E3.chispas(corredor.x, y, -0.4, '#7fe9ff', 14); avisar(v.tipo === 'subsidio' ? 'Subsidio: las monedas vienen a ti.' : 'Sube la tasa de interés: los precios se detienen.', 'bueno'); if (reto && reto.id === 'poder') cumplir(); }
     else if (v.t === 'decision') { sonar.decision(); const r = v.r; avisar({ ahorro: `Ahorras ${r.monto} monedas. Renuncias a la ganancia de invertir.`, inversion: `Inviertes ${r.monto} monedas. Si no chocas, ganas 40 %.`, gasto: 'Compras un escudo. Renuncias a que esas 20 monedas crezcan.', sinfondos: 'No te alcanza para el escudo: cuesta 20 monedas.' }[r.tipo], '', 3000); }
+    else if (v.t === 'relampago') { flash = 1; trueno(); proxRayo = 4; avisar('⛈ ¡Se viene una tormenta! Daña cosechas y transporte: es un choque de oferta y los precios suben más rápido. Atento al viento.', 'malo', 4600); }
+    else if (v.t === 'tormenta') lluvia(true);
+    else if (v.t === 'calma') { lluvia(false); avisar('Pasó la tormenta: el piso se seca y los precios vuelven a su ritmo.', 'bueno', 2400); }
+    else if (v.t === 'rafagaAviso') viento();
+    else if (v.t === 'rafaga') { if (v.empujo) { sacudir = 0.35; sonar.roce(); E3.chispas(corredor.x - v.dir * 0.6, 1.2, 0, '#cfe3ff', 10, 0.7); } else if (v.resistio) { sonar.poder(); avisar('¡Aguantaste la ráfaga!', 'bueno', 1500); } }
     else if (v.t === 'estacion') llegar();
   }
+  avisarNuevo();
+}
+/* La primera vez que asoma un obstáculo nuevo se explica cómo pasarlo (una sola vez por partida) */
+const NUEVOS = { precios: '¡Ojo! Una pila de precios: crece mientras te acercas. Salta alto o cámbiate de carril.', carritoMov: '¡Ojo! El carrito que parpadea se va a cruzar de carril: ve al carril que deja libre.', obra: '¡Ojo! Una obra cierra un carril: corre por los otros dos.', peaton: '¡Ojo! Un peatón cruza mirando el celular: fíjate en qué carril va a quedar y evítalo, o sáltalo alto.', peaje: '¡Ojo! El peaje cobra impuesto a quien pasa por debajo. El carril libre es más difícil.' };
+const TREN = '¡Ojo! Tren de buses: desde el techo, salta de un bus al otro o caerás en el hueco.';
+function avisarNuevo() {
+  if (!nivel || !st) return; const vistos = st.vistos ||= [];
+  for (const o of nivel.obs) { const r = o.d - corredor.dist; if (r < 0 || r > 75) continue;
+    const k = NUEVOS[o.tipo] ? o.tipo : o.tipo === 'bus' && nivel.obs.some(q => q !== o && q.tipo === 'bus' && q.carril === o.carril && Math.abs(q.d - (o.d + o.largo)) < 12) ? 'tren' : null;
+    if (k && !vistos.includes(k)) { vistos.push(k); avisar(k === 'tren' ? TREN : NUEVOS[k], 'nuevo', 3600); return; } }
 }
 
 /* Qué te hizo tropezar y cómo se pasa: los jugadores piden saber por qué perdieron */
+const monedas = n => n === 1 ? '1 moneda' : n + ' monedas';
 const tactil = () => matchMedia('(pointer: coarse)').matches;
 const COMO = { valla: ['la valla', () => tactil() ? 'desliza hacia arriba para saltarla' : 'salta con ↑ o Espacio'], cajas: ['las cajas', () => tactil() ? 'desliza hacia arriba para saltarlas' : 'salta con ↑ o Espacio'],
-  toldo: ['el toldo', () => tactil() ? 'desliza hacia abajo para pasar agachado' : 'agáchate con ↓'], carrito: ['el carrito', () => 'cambia de carril antes de llegar'], bus: ['el bus', () => 'cambia de carril o sube por su rampa'] };
+  toldo: ['el toldo', () => tactil() ? 'desliza hacia abajo para pasar agachado' : 'agáchate con ↓'], carrito: ['el carrito', () => 'cambia de carril antes de llegar'], bus: ['el bus', () => 'cambia de carril, sube por su rampa o, desde el techo, salta el hueco'],
+  precios: ['la pila de precios', () => 'crece mientras te acercas: salta alto o cámbiate de carril'], carritoMov: ['el carrito que se cruzó', () => 'mira hacia dónde parpadea y ve al carril que deja libre'], obra: ['la obra', () => 'ese carril está cerrado: cámbiate antes'], peaton: ['un peatón distraído', () => 'mira hacia dónde camina y ve a otro carril, o sáltalo alto'] };
 
 /* ══════════ Reto del tramo: una meta corta y distinta en cada tramo, con un bono de monedas (no toca la nota) ══════════ */
 const BONO = 15; let reto = null;
@@ -101,7 +135,7 @@ function hud() {
   const k = respondidas.size; pon('ciTramo', fase === 'estacion' ? `Estación ${k + 1} de ${N}` : fase === 'cuenta' ? ZONAS[zonaDe(k, N)].nombre : k >= N ? 'Último tramo: ¡a la meta!' : k === 0 ? 'Calentamiento' : `Hacia la estación ${k + 1} de ${N}`);
   $('ciAv').style.transform = `scaleX(${nivel ? Math.min(1, corredor.dist / nivel.largo) : 0})`;
   const o = corredor.ola; $('ciOla').classList.toggle('ver', o > 12); $('ciOla').querySelector('i').style.transform = `scaleX(${o / 100})`; $('ciVelo').style.opacity = Math.max(0, (o - 45) / 70);
-  const p = [reto && textoReto(), ec.turbo > 0 && `Monedas dobles ${Math.ceil(ec.turbo)} s`, corredor.iman > 0 && `🧲 Subsidio ${Math.ceil(corredor.iman)} s`, corredor.tasa > 0 && `% Tasa de interés ${Math.ceil(corredor.tasa)} s`, ec.escudo && 'Escudo listo', ec.apartado && (ec.apartado.tipo === 'ahorro' ? `Ahorrando ${ec.apartado.monto}` : ec.apartado.limpio ? `Invirtiendo ${ec.apartado.monto}` : `Inversión en pérdida ${ec.apartado.monto}`)].filter(Boolean).join('|');
+  const p = [reto && textoReto(), fase === 'corre' && corredor.lluvia && '⛈ Tormenta: los precios suben más rápido', M.multiplicador(ec) > 1 && `🔥 Racha x${M.multiplicador(ec)}`, ec.turbo > 0 && `Monedas dobles ${Math.ceil(ec.turbo)} s`, corredor.iman > 0 && `🧲 Subsidio ${Math.ceil(corredor.iman)} s`, corredor.tasa > 0 && `% Tasa de interés ${Math.ceil(corredor.tasa)} s`, ec.escudo && 'Escudo listo', ec.apartado && (ec.apartado.tipo === 'ahorro' ? `Ahorrando ${ec.apartado.monto}` : ec.apartado.limpio ? `Invirtiendo ${ec.apartado.monto}` : `Inversión en pérdida ${ec.apartado.monto}`)].filter(Boolean).join('|');
   if (prev.p !== p) { prev.p = p; $('ciPoderes').replaceChildren(...(p ? p.split('|') : []).map(x => el('span', null, x))); }
 }
 function avisar(t, c = '', ms = 2200) { const a = $('ciAviso'); a.textContent = t; a.className = 'ci-aviso ver ' + c; clearTimeout(avisar.h); avisar.h = setTimeout(() => { a.className = 'ci-aviso ' + c; }, ms); }
@@ -122,11 +156,11 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () =>
 let reanudo = 0;
 function pausar(si) {   /* al volver de la pausa hay 3-2-1: nadie choca en el primer cuadro */
   if (fase !== 'corre') return;
-  if (si) { reanudo++; $('ciCuenta').textContent = ''; if (pausado && !$('ciCapa').hidden) return; pausado = true; musica(false); $('ciPausa').textContent = '▶';
+  if (si) { reanudo++; $('ciCuenta').textContent = ''; if (pausado && !$('ciCapa').hidden) return; pausado = true; musica(false); lluvia(false); $('ciPausa').textContent = '▶';
     const b = el('button', 'ev-btn verde grande', 'Continuar'); b.type = 'button'; b.onclick = () => pausar(false); $('ciCard').replaceChildren(el('h2', null, 'Pausa'), ...(reto ? [el('p', 'ci-liq', textoReto())] : []), b); $('ciCapa').hidden = false; b.focus(); return; }
   if (!pausado || $('ciCapa').hidden) return; $('ciCapa').hidden = true; const k = ++reanudo;
   (async () => { for (const x of ['3', '2', '1']) { if (k !== reanudo) return; $('ciCuenta').textContent = x; sonar.cuenta(false); await new Promise(r => setTimeout(r, 380)); }
-    if (k !== reanudo) return; $('ciCuenta').textContent = ''; pausado = false; ultimo = performance.now(); entradas = []; musica(true); $('ciPausa').textContent = '⏸'; })();
+    if (k !== reanudo) return; $('ciCuenta').textContent = ''; pausado = false; ultimo = performance.now(); entradas = []; musica(true); if (corredor.lluvia) lluvia(true); $('ciPausa').textContent = '⏸'; })();
 }
 $('ciPausa').onclick = e => { e.currentTarget.blur(); pausar(!pausado); };
 const icono = () => { $('ciMudo').textContent = estaMudo() ? '🔇' : '🔊'; }; icono(); $('ciMudo').onclick = e => { alternarMudo(); icono(); e.currentTarget.blur(); };
@@ -139,9 +173,9 @@ requestAnimationFrame(cuadro);
 sesion = await iniciarEvaluacion({
   raiz: $('inicio'),
   reglasExtra: 'En cada estación la carrera baja a un trote mientras respondes, sin reloj que te apure. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
-  alAbrirDocente: () => { docente = true; musica(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
+  alAbrirDocente: () => { docente = true; musica(false); lluvia(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
 });
-N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; semilla = M.semillaDe(sesion.examen.codigo || sesion.examen.titulo);   /* mismo recorrido para todo el curso en esta ADA */ sesion.respondidas.forEach(a => respondidas.add(a.pos));
+N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; desafio = sesion.ajustes.ritmo === 'desafio'; semilla = M.semillaDe(sesion.examen.codigo || sesion.examen.titulo);   /* mismo recorrido para todo el curso en esta ADA */ sesion.respondidas.forEach(a => respondidas.add(a.pos));
 st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoMs: 0, premiada: null, metros: 0 }, sesion.estadoGuardado || {}); tiempoMs = st.tiempoMs;
 const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
 vel = crearVelocidad({ sesion, st, guardar });
@@ -153,7 +187,7 @@ $('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classLi
 const espera = ms => new Promise(r => setTimeout(r, ms));
 async function correr() {
   const sigue = fase === 'estacion' && !!E3, previo = corredor;   /* viene de una estación: sigue corriendo sin cuenta regresiva */
-  tramoN = respondidas.size; nivel = M.crearNivel(tramoN, N, semilla, ritmo); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado');
+  tramoN = respondidas.size; nivel = M.crearNivel(tramoN, N, semilla, ritmo, desafio); corredor = M.nuevoCorredor(); ec = structuredClone(st.ec); reto = retoDe(respondidas.size, nivel); entradas = []; acum = 0; E3 && E3.limpiar(); $('ciCapa').hidden = true; $('ciCapa').classList.remove('lado');
   const z = zonaDe(respondidas.size, N), nueva = E3 && E3.zona() !== z;
   const cartel = () => { const c = $('ciZona'); c.querySelector('b').textContent = ZONAS[z].nombre; c.querySelector('small').textContent = ZONAS[z].sub; c.className = 'ci-zona ver'; setTimeout(() => { c.className = 'ci-zona'; }, 2600); };
   if (sigue) {
@@ -171,12 +205,13 @@ async function correr() {
   if (sala && !sala.solo && !st.salaIni) st.salaIni = Date.now();   /* quien entra tarde cuenta desde su propia salida */ fase = 'corre'; ultimo = performance.now(); musica(true);
   if (!document.hasFocus()) pausar(true);
   if (reto) avisar(`Reto del tramo: ${reto.texto(reto.meta)}. Premio: ${BONO} monedas.`, '', 3200);
-  if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; }
+  if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; if (desafio) guias.push([160, 'Modo Desafío: corres más rápido, cada tropiezo te quita monedas y, si la ola te alcanza, se lleva un tercio.']); }
 }
 let guias = []; setInterval(() => { if (fase === 'corre' && guias.length && corredor.dist > guias[0][0]) avisar(guias.shift()[1], '', 2400); }, 120);
 
 function llegar() {
-  musica(false); if (respondidas.size < N) sonar.estacion(); if (reto && reto.id === 'limpio' && !reto.fallo) reto.ok = true; st.bono = reto && reto.ok ? BONO : 0; ec.monedas += st.bono; reto = null; st.liq = M.liquidar(ec); st.ec = structuredClone(ec); st.ec.turbo = 0; st.tiempoMs = tiempoMs;
+  musica(false); lluvia(false); if (respondidas.size < N) sonar.estacion(); if (reto && reto.id === 'limpio' && !reto.fallo) reto.ok = true;
+  const antes = M.multiplicador(ec), limpio = M.cerrarTramo(ec); st.racha = { limpio, antes, ahora: M.multiplicador(ec) }; st.bono = reto && reto.ok ? BONO : 0; ec.monedas += st.bono; reto = null; st.liq = M.liquidar(ec); st.ec = structuredClone(ec); st.ec.turbo = 0; st.tiempoMs = tiempoMs;
   if (respondidas.size >= N) return finalizar();
   abrirEstacion();
 }
@@ -187,6 +222,7 @@ function abrirEstacion() {
   const liq = st.liq, hijos = [vel.reloj(p.pos), el('h2', null, `Estación ${respondidas.size + 1} de ${N}`)];
   if (liq && liq.monto) hijos.push(el('p', 'ci-liq', liq.tipo === 'ahorro' ? `Tu ahorro de ${liq.monto} monedas vuelve con 10 % de interés: ${liq.vuelve}.` : liq.limpio ? `Tu inversión de ${liq.monto} rindió 40 %: recibes ${liq.vuelve}.` : `Chocaste y tu inversión de ${liq.monto} perdió 20 %: recibes ${liq.vuelve}.`));
   if (st.bono) hijos.push(el('p', 'ci-liq', `Cumpliste el reto del tramo: recibes un bono de ${st.bono} monedas.`));
+  const ra = st.racha; if (ra && respondidas.size) hijos.push(el('p', 'ci-liq', ra.limpio ? (ra.ahora > ra.antes ? `🔥 Tramo sin tropiezos: desde ahora cada moneda vale x${ra.ahora}.` : `🔥 Otro tramo limpio: mantienes la racha x${ra.ahora}.`) : 'Tropezaste en este tramo: tu racha vuelve a x1. Un tramo limpio la hace subir.'));
   hijos.push(el('p', 'ci-q', p.q), ops);
   setTimeout(() => { if (fase !== 'estacion') return; $('ciCard').replaceChildren(...hijos); $('ciCapa').classList.add('lado'); $('ciCapa').hidden = false; $('ciCard').scrollTop = 0;
     bs.forEach(b => { b.disabled = true; }); setTimeout(() => bs.forEach(b => { if (!respondidas.has(p.pos)) b.disabled = false; }), 1000); }, 700);   /* un segundo para leer: un toque o tecla perdida no responde */
@@ -210,7 +246,7 @@ async function finalizar(directo = false) {
   const [res] = await Promise.all([sesion.terminar({ metricas: { ...vel.metrica(), real, choques: ec.choques, timeMs: Math.round(tiempoMs) } }), espera(directo ? 0 : 3600)]);   /* la nota se guarda mientras celebra */
   fase = 'fin';
   $('juego').hidden = true; document.body.classList.add('en-final'); scrollTo(0, 0);
-  sesion.mostrarResumen($('final'), res, { titulo: '¡LLEGASTE A LA META!', subtitulo: `Juntaste ${ec.monedas} monedas, pero con el índice de precios en ${Math.round(ec.ipc)} compran lo que antes compraban ${real}.`,
+  sesion.mostrarResumen($('final'), res, { titulo: '¡LLEGASTE A LA META!', subtitulo: `Juntaste ${monedas(ec.monedas)}, pero con el índice de precios en ${Math.round(ec.ipc)} compran lo que antes compraban ${real}.`,
     datos: [[real, 'Ingreso real'], [ec.choques, 'Tropiezos'], vel.activa ? [vel.texto(), 'Tiempo de respuesta'] : [t, 'Tiempo']],
     extras: [...(vel.activa ? [['Tiempo de respuesta (aciertos)', vel.texto()]] : []), ['Ingreso nominal', ec.monedas + ' monedas'], ['Índice de precios final', Math.round(ec.ipc)], ['Ingreso real', real], ['Tropiezos', ec.choques], ['Tiempo corriendo', t]] });
   if (tablero) tablero.quitar();
@@ -251,17 +287,17 @@ function cerrarPartida(porHora) {
   if (finalizando || fase === 'fin' || fase === 'cerrada') return;
   if (respondidas.size >= N) { $('ciCapa').hidden = true; finalizar(true); return; }
   if (fase === 'estacion' && !respondidas.has(st.qPos)) vel.interrumpir();
-  st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); entradas = []; $('ciCapa').hidden = true;
+  st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); lluvia(false); entradas = []; $('ciCapa').hidden = true;
   if (porHora) avisoTiempo(respondidas.size, N); else avisoCerrada(textoCerrada(respondidas.size, N));
 }
 sesion.alCerrarse(() => cerrarPartida(true));
 if (sala) {
   sala.alCerrarse(() => cerrarPartida(false));
-  sala.mover(() => ({ lugar: tramoN, dx: nivel ? corredor.dist : 0, dy: corredor.x, puntos: Math.round(st.metros), prog: nivel ? (tramoN + Math.min(1, corredor.dist / nivel.largo)) / (N + 1) : tramoN / (N + 1), llegada: st.llegada || 0 }));
+  sala.mover(() => ({ lugar: tramoN, dx: nivel ? corredor.dist : 0, dy: corredor.x, puntos: M.ingresoReal(ec), prog: nivel ? (tramoN + Math.min(1, corredor.dist / nivel.largo)) / (N + 1) : tramoN / (N + 1), llegada: st.llegada || 0 }));
 }
 
 /* ══════════ Arranque y reanudar ══════════ */
-if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); tramoN = respondidas.size; nivel = M.crearNivel(tramoN, N, semilla, ritmo); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
+if (st.fase === 'estacion' && !respondidas.has(st.qPos)) { if (E3) E3.ponerZona(zonaDe(respondidas.size, N)); tramoN = respondidas.size; nivel = M.crearNivel(tramoN, N, semilla, ritmo, desafio); corredor.dist = nivel.largo; ec = structuredClone(st.ec); abrirEstacion(); }
 else if (st.fase === 'fin') { ec = structuredClone(st.ec); finalizar(true); }
 else correr();
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__ci = { M, E3, pedir, get c() { return corredor; }, get ec() { return ec; }, get nivel() { return nivel; }, get fase() { return fase; }, get llegadaT() { return llegadaT; }, get N() { return N; }, sesion, respondidas, sala, otros, get st() { return st; } };   /* solo pruebas */

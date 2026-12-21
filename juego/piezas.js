@@ -135,18 +135,46 @@ export function casa(P, x, z, w, r, k, luces = 0.35) {
 }
 
 /* ══════════ Obstáculos ══════════ */
-/* Peatón hecho en Blender (modelos/peaton.py → juego/peaton.glb): mallas «grupo__material__n»; grupos cuerpo, p0, p1.
-   Devuelve el molde listo (mira hacia +x, piernas p0/p1 que giran en la cadera) o null si no carga. */
-export function cargarPeaton() {
-  return new Promise(listo => new GLTFLoader().load(new URL('./peaton.glb', import.meta.url).href, gltf => {
-    const rgb = geo => { const c = geo.attributes.color; if (c && c.itemSize === 4) { const a = new Float32Array(c.count * 3);
+/* ══ Modelos hechos en Blender (carpeta modelos/ → juego/*.glb). Mallas «grupo__material__n» con colores por vértice.
+   Si un archivo no carga, el juego sigue con los modelos armados en código. ══ */
+export function cargarGLB(nombre) {
+  return new Promise(listo => new GLTFLoader().load(new URL('./' + nombre, import.meta.url).href, gltf => {
+    const rgb = geo => { const c = geo.attributes.color; if (c && c.itemSize === 4) { const a = new Float32Array(c.count * 3);   /* Blender exporta RGBA; los materiales esperan RGB */
       for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); } return geo; };
     const por = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); ((por[g] ||= {})[mat] ||= []).push(rgb(o.geometry)); });
-    const raiz = new THREE.Group(), nodos = { cuerpo: raiz };
-    for (const [n, z] of [['p0', -0.1], ['p1', 0.1]]) { const g = new THREE.Group(); g.name = n; g.position.set(0, 0.86, z); raiz.add(g); nodos[n] = g; }
-    for (const g in por) for (const mat in por[g]) { const gs = por[g][mat], geo = gs.length > 1 ? mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)) : gs[0];
-      const m = new THREE.Mesh(geo, MAT[mat] || MAT.mate); m.castShadow = mat === 'mate'; (nodos[g] || raiz).add(m); }
-    listo(raiz); }, undefined, () => listo(null)));
+    listo(por); }, undefined, () => listo(null)));
+}
+/* Mallas de un grupo, una por material (menos llamadas de dibujo); extra: materiales propios del modelo */
+export function mallas(porMat, extra = {}) {
+  return Object.entries(porMat).map(([mat, gs]) => { const geo = gs.length > 1 ? mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)) : gs[0];
+    const m = new THREE.Mesh(geo, extra[mat] || MAT[mat] || MAT.mate); m.castShadow = mat !== 'luz'; m.receiveShadow = mat !== 'luz'; return m; });
+}
+/* Peatón (modelos/peaton.py): grupos cuerpo, p0, p1. Mira hacia +x; piernas p0/p1 giran en la cadera */
+export async function cargarPeaton() {
+  const por = await cargarGLB('peaton.glb'); if (!por) return null;
+  const raiz = new THREE.Group(), nodos = { cuerpo: raiz };
+  for (const [n, z] of [['p0', -0.1], ['p1', 0.1]]) { const g = new THREE.Group(); g.name = n; g.position.set(0, 0.86, z); raiz.add(g); nodos[n] = g; }
+  for (const g in por) for (const m of mallas(por[g])) (nodos[g] || raiz).add(m);
+  return raiz;
+}
+/* Obstáculos (modelos/obstaculos.py): cambia las piezas de código del molde por las de Blender y conserva lo demás
+   (letreros, balizas y flecha del carrito que se cruza). Devuelve los moldes nuevos, o null si no carga. */
+export async function cargarObstaculos(moldes) {
+  const por = await cargarGLB('obstaculos.glb'); if (!por) return null;
+  const propio = m => Object.values(MAT).includes(m.material), nuevos = {};
+  const rehacer = (viejo, porMat) => { const g = new THREE.Group(); for (const m of mallas(porMat)) g.add(m); for (const h of viejo.children) if (!propio(h)) g.add(h.clone()); return g; };
+  for (const k of ['bus', 'busMov', 'carrito', 'valla', 'cajas']) if (por[k] && moldes[k]) nuevos[k] = rehacer(moldes[k], por[k]);
+  if (por.carrito && moldes.carritoMov) nuevos.carritoMov = rehacer(moldes.carritoMov, por.carrito);
+  return nuevos;
+}
+/* Monstruo de la inflación (modelos/monstruo.py): grupos cuerpo, brazo0, brazo1 (giran en el hombro). Mira hacia −z */
+export async function cargarMonstruo() {
+  const por = await cargarGLB('monstruo.glb'); if (!por) return null;
+  const ola = curvar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.1, emissive: '#4c0f96', emissiveIntensity: 0.4 }));
+  const raiz = new THREE.Group(), nodos = { cuerpo: raiz };
+  for (const [n, x] of [['brazo0', -2.0], ['brazo1', 2.0]]) { const g = new THREE.Group(); g.name = n; g.position.set(x, 0.75, -0.6); raiz.add(g); nodos[n] = g; }
+  for (const g in por) for (const m of mallas(por[g], { ola })) (nodos[g] || raiz).add(m);
+  return raiz;
 }
 
 export function crearObstaculos() {

@@ -2,7 +2,7 @@
    Solo dibuja; las reglas están en motor.js. El corredor se queda en z = 0 y el mundo avanza hacia la cámara. */
 import * as THREE from 'three';
 import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePeaton } from './motor.js';
-import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, brilloLuz } from './piezas.js';
+import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, cargarObstaculos, cargarMonstruo, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
 import { crearCorredor, contorno } from './corredor.js';
 import { LS } from '../base/config.js';
@@ -77,6 +77,7 @@ export function crearEscena(canvas) {
   const pedir = t => { const a = (libres[t] ||= []); const g = a.pop() || moldes[t].clone(); g.userData.t = t; g.userData.m = moldes[t]; g.rotation.set(0, 0, 0); g.visible = true; scene.add(g); return g; };
   const soltar = g => { g.visible = false; if (g.userData.m === moldes[g.userData.t]) libres[g.userData.t].push(g); else scene.remove(g); };   /* las copias del molde viejo se descartan */
   cargarPeaton().then(m => { if (m) { moldes.peaton = m; libres.peaton = []; } });
+  cargarObstaculos(moldes).then(n => { if (n) for (const k in n) { moldes[k] = n[k]; libres[k] = []; } });   /* bus, carrito, valla y cajas de Blender */
   const oroCara = lienzo(128, 128, g => { g.fillStyle = '#f6b81f'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#ffe79a'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 49, 0, 7); g.stroke(); g.fillStyle = '#fff3c0'; g.font = '900 80px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 64, 69); });
   const oro = { metalness: 0.75, roughness: 0.24, emissive: '#ff9d00', emissiveIntensity: 0.22 }, matM = [curvar(new THREE.MeshStandardMaterial({ color: '#ffc531', ...oro })), curvar(new THREE.MeshStandardMaterial({ map: oroCara, ...oro }))];
   const geoM = new THREE.CylinderGeometry(0.36, 0.36, 0.09, 26); const MAXM = 110, monedas = new THREE.InstancedMesh(geoM, [matM[0], matM[1], matM[1]], MAXM); monedas.castShadow = true; monedas.frustumCulled = false; scene.add(monedas);
@@ -102,6 +103,8 @@ export function crearEscena(canvas) {
   /* ══════════ Ola de la inflación: masa viva con etiquetas de precio ══════════ */
   const NB = 64, ola = new THREE.Group(); scene.add(ola);
   const gota = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 16, 12), curvar(new THREE.MeshStandardMaterial({ color: '#8b35e0', roughness: 0.16, metalness: 0.1, emissive: '#4c0f96', emissiveIntensity: 0.55 })), NB); gota.frustumCulled = false; gota.castShadow = true; ola.add(gota);
+  /* Monstruo de Blender: reemplaza las burbujas en cuanto carga */
+  let monstruo = null; cargarMonstruo().then(m => { if (m) { monstruo = m; m.visible = false; ola.add(m); gota.visible = false; } });
   const etiq = ['$2', '$4', '$8', '▲', '$9', '▲'].map((t, i) => { const c = cartel(lienzo(128, 160, g => { g.fillStyle = '#ffe07a'; g.beginPath(); g.moveTo(64, 4); g.lineTo(122, 44); g.lineTo(122, 156); g.lineTo(6, 156); g.lineTo(6, 44); g.fill(); g.fillStyle = '#7a2fc0'; g.beginPath(); g.arc(64, 34, 8, 0, 7); g.fill(); g.font = '900 62px system-ui'; g.textAlign = 'center'; g.fillText(t, 64, 122); }), 0.62, 0.78, 0.4); c.material.transparent = true; c.material.alphaTest = 0.5; c.userData.k = i; ola.add(c); return c; });
 
   /* ══════════ Lluvia: gotas alargadas alrededor de la cámara; caen, vienen hacia ti y se inclinan con el viento ══════════ */
@@ -174,7 +177,15 @@ export function crearEscena(canvas) {
 
     /* Ola: de lejos apenas asoma; cerca, casi toca los talones */
     const o = v.ola / 100; ola.visible = !v.portada && !v.estacion && !v.llegada && o > 0.02; const zo = 3.9 - o * 2.2;
-    for (let i = 0; i < NB; i++) { const u = (i % 16) / 15, f = Math.floor(i / 16), x = -3.6 + u * 7.2, a = Math.sin(t * 5 + i * 1.7); D.position.set(x, -0.05 + f * (0.26 + o * 0.2) + a * 0.12 + o * 0.75, zo + f * 0.45 + Math.sin(t * 3 + i) * 0.12); D.rotation.set(0, 0, 0); const e = 0.75 + 0.28 * Math.sin(i * 2.3) + a * 0.1; D.scale.set(e * (0.8 + o * 0.25), e * (0.6 + o * 0.5), e * 0.7); D.updateMatrix(); gota.setMatrixAt(i, D.matrix); } gota.instanceMatrix.needsUpdate = true;
+    if (monstruo) {   /* se asoma desde abajo; al acercarse crece, sube y estira las garras hacia los talones */
+      /* Nunca tapa al corredor: los ojos quedan bajo la línea cámara → pies (y = 0,6·z, cámara en y 4,2, z 7); solo las puntas de la cresta asoman */
+      monstruo.visible = true; const e = 0.62 + o * 0.12, br = Math.sin(t * 4.2), Z = 3.6 - o * 1.4;
+      const Y = Math.min(0, 0.6 * (Z + 0.5 * e) - 2.25 * e) - 0.1 + Math.abs(Math.sin(t * 5)) * 0.06;
+      monstruo.position.set(Math.sin(t * 1.3) * 0.2, Y, Z);
+      monstruo.scale.set(e * (1 + Math.sin(t * 6) * 0.03), e * (1 - Math.sin(t * 6) * 0.05), e); monstruo.rotation.z = Math.sin(t * 1.3) * 0.05;
+      const b0 = monstruo.getObjectByName('brazo0'), b1 = monstruo.getObjectByName('brazo1');
+      b0.rotation.set(-0.15 + br * 0.3 - o * 0.25, -0.15 + br * 0.1, 0); b1.rotation.set(-0.15 - br * 0.3 - o * 0.25, 0.15 + br * 0.1, 0);
+    } else for (let i = 0; i < NB; i++) { const u = (i % 16) / 15, f = Math.floor(i / 16), x = -3.6 + u * 7.2, a = Math.sin(t * 5 + i * 1.7); D.position.set(x, -0.05 + f * (0.26 + o * 0.2) + a * 0.12 + o * 0.75, zo + f * 0.45 + Math.sin(t * 3 + i) * 0.12); D.rotation.set(0, 0, 0); const e = 0.75 + 0.28 * Math.sin(i * 2.3) + a * 0.1; D.scale.set(e * (0.8 + o * 0.25), e * (0.6 + o * 0.5), e * 0.7); D.updateMatrix(); gota.setMatrixAt(i, D.matrix); } gota.instanceMatrix.needsUpdate = true;
     etiq.forEach((g, i) => { const u = (t * 0.7 + i / 6) % 1; g.position.set(-3 + i * 1.2 + Math.sin(t * 2 + i) * 0.2, 0.4 + o * 0.6 + Math.sin(u * Math.PI) * (0.5 + o * 0.7), zo - 0.2 - u * 0.6); g.rotation.set(0, Math.sin(t * 2 + i) * 0.5, Math.sin(t * 3 + i * 2) * 0.4); });
 
     /* Tormenta: menos luz, niebla gris, calle brillante de mojada y lluvia (en equipos lentos, menos gotas) */

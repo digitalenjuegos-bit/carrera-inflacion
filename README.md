@@ -60,4 +60,4 @@ La misma sala de la base (`base/sala.js`, `sala.html`; el docente la abre con el
 - La sala nunca toca la nota. Si el docente cierra la sala, quien respondió todo recibe su nota; a los demás se les guarda el avance sin nota.
 - Prueba: servidor falso, abrir `sala.html`, y los compañeros simulados de `qa/` (no se publican).
 
-- **Modelos de Blender:** `modelos/nino.py` (corredor) y `modelos/peaton.py` (peatón), con herramientas comunes en `modelos/comun.py`. Se generan con `/Applications/Blender.app/Contents/MacOS/Blender -b -P modelos/<archivo>.py` y salen en `juego/*.glb`. Si un .glb no carga, el juego usa la versión armada en código.
+- **Modelos de Blender:** `modelos/nino.py` (corredor), `modelos/peaton.py` (peatón), `modelos/obstaculos.py` (bus, bus en contra, carrito, valla y cajas) y `modelos/monstruo.py` (monstruo de la inflación, que reemplaza a la ola de burbujas y nunca tapa al corredor), con herramientas comunes en `modelos/comun.py`. Se generan con `/Applications/Blender.app/Contents/MacOS/Blender -b -P modelos/<archivo>.py` y salen en `juego/*.glb`. Si un .glb no carga, el juego usa la versión armada en código.

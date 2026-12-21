@@ -90,13 +90,14 @@ function simular() {
     else if (v.t === 'tormenta') lluvia(true);
     else if (v.t === 'calma') { lluvia(false); avisar('Pasó la tormenta: el piso se seca y los precios vuelven a su ritmo.', 'bueno', 2400); }
     else if (v.t === 'rafagaAviso') viento();
+    else if (v.t === 'peaton') { sonar.bocina(); if (!$('ciAviso').matches('.nuevo.ver')) avisar('📱 ¡Un peatón se mete en tu carril!', 'malo', 1300); }
     else if (v.t === 'rafaga') { if (v.empujo) { sacudir = 0.35; sonar.roce(); E3.chispas(corredor.x - v.dir * 0.6, 1.2, 0, '#cfe3ff', 10, 0.7); } else if (v.resistio) { sonar.poder(); avisar('¡Aguantaste la ráfaga!', 'bueno', 1500); } }
     else if (v.t === 'estacion') llegar();
   }
   avisarNuevo();
 }
 /* La primera vez que asoma un obstáculo nuevo se explica cómo pasarlo (una sola vez por partida) */
-const NUEVOS = { precios: '¡Ojo! Una pila de precios: crece mientras te acercas. Salta alto o cámbiate de carril.', carritoMov: '¡Ojo! El carrito que parpadea se va a cruzar de carril: ve al carril que deja libre.', obra: '¡Ojo! Una obra cierra un carril: corre por los otros dos.', peaton: '¡Ojo! Un peatón cruza mirando el celular: fíjate en qué carril va a quedar y evítalo, o sáltalo alto.', peaje: '¡Ojo! El peaje cobra impuesto a quien pasa por debajo. El carril libre es más difícil.' };
+const NUEVOS = { precios: '¡Ojo! Una pila de precios: crece mientras te acercas. Salta alto o cámbiate de carril.', carritoMov: '¡Ojo! El carrito que parpadea se va a cruzar de carril: ve al carril que deja libre.', obra: '¡Ojo! Una obra cierra un carril: corre por los otros dos.', peaton: '¡Ojo! En cada tramo un peatón cruza mirando el celular y se mete en TU carril: cuando suene la bocina, cámbiate o sáltalo alto.', peaje: '¡Ojo! El peaje cobra impuesto a quien pasa por debajo. El carril libre es más difícil.' };
 const TREN = '¡Ojo! Tren de buses: desde el techo, salta de un bus al otro o caerás en el hueco.';
 function avisarNuevo() {
   if (!nivel || !st) return; const vistos = st.vistos ||= [];
@@ -110,7 +111,7 @@ const monedas = n => n === 1 ? '1 moneda' : n + ' monedas';
 const tactil = () => matchMedia('(pointer: coarse)').matches;
 const COMO = { valla: ['la valla', () => tactil() ? 'desliza hacia arriba para saltarla' : 'salta con ↑ o Espacio'], cajas: ['las cajas', () => tactil() ? 'desliza hacia arriba para saltarlas' : 'salta con ↑ o Espacio'],
   toldo: ['el toldo', () => tactil() ? 'desliza hacia abajo para pasar agachado' : 'agáchate con ↓'], carrito: ['el carrito', () => 'cambia de carril antes de llegar'], bus: ['el bus', () => 'cambia de carril, sube por su rampa o, desde el techo, salta el hueco'],
-  precios: ['la pila de precios', () => 'crece mientras te acercas: salta alto o cámbiate de carril'], carritoMov: ['el carrito que se cruzó', () => 'mira hacia dónde parpadea y ve al carril que deja libre'], obra: ['la obra', () => 'ese carril está cerrado: cámbiate antes'], peaton: ['un peatón distraído', () => 'mira hacia dónde camina y ve a otro carril, o sáltalo alto'] };
+  precios: ['la pila de precios', () => 'crece mientras te acercas: salta alto o cámbiate de carril'], carritoMov: ['el carrito que se cruzó', () => 'mira hacia dónde parpadea y ve al carril que deja libre'], obra: ['la obra', () => 'ese carril está cerrado: cámbiate antes'], peaton: ['un peatón distraído', () => 'cuando suena la bocina se mete en tu carril: cámbiate apenas lo veas venir, o sáltalo alto'] };
 
 /* ══════════ Reto del tramo: una meta corta y distinta en cada tramo, con un bono de monedas (no toca la nota) ══════════ */
 const BONO = 15; let reto = null;
@@ -175,7 +176,7 @@ sesion = await iniciarEvaluacion({
   reglasExtra: 'En cada estación la carrera baja a un trote mientras respondes, sin reloj que te apure. Tropezar sube los precios y baja tu ingreso real, pero nunca te quita preguntas ni nota.',
   alAbrirDocente: () => { docente = true; musica(false); lluvia(false); }, alCerrarDocente: () => { docente = false; ultimo = performance.now(); musica(fase === 'corre' && !pausado); }
 });
-N = sesion.preguntas.length; ritmo = M.RITMO[sesion.ajustes.ritmo] || 1; desafio = sesion.ajustes.ritmo === 'desafio'; semilla = M.semillaDe(sesion.examen.codigo || sesion.examen.titulo);   /* mismo recorrido para todo el curso en esta ADA */ sesion.respondidas.forEach(a => respondidas.add(a.pos));
+N = sesion.preguntas.length; ritmo = M.RITMO.desafio; desafio = true;   /* Desafío siempre activo (decisión del docente, 2026-12-21) */ semilla = M.semillaDe(sesion.examen.codigo || sesion.examen.titulo);   /* mismo recorrido para todo el curso en esta ADA */ sesion.respondidas.forEach(a => respondidas.add(a.pos));
 st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoMs: 0, premiada: null, metros: 0 }, sesion.estadoGuardado || {}); tiempoMs = st.tiempoMs;
 const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
 vel = crearVelocidad({ sesion, st, guardar });
@@ -205,7 +206,7 @@ async function correr() {
   if (sala && !sala.solo && !st.salaIni) st.salaIni = Date.now();   /* quien entra tarde cuenta desde su propia salida */ fase = 'corre'; ultimo = performance.now(); musica(true);
   if (!document.hasFocus()) pausar(true);
   if (reto) avisar(`Reto del tramo: ${reto.texto(reto.meta)}. Premio: ${BONO} monedas.`, '', 3200);
-  if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; if (desafio) guias.push([160, 'Modo Desafío: corres más rápido, cada tropiezo te quita monedas y, si la ola te alcanza, se lleva un tercio.']); }
+  if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; if (desafio) guias.push([160, 'Ojo: cada tropiezo te quita monedas y, si la ola te alcanza, se lleva un tercio.']); }
 }
 let guias = []; setInterval(() => { if (fase === 'corre' && guias.length && corredor.dist > guias[0][0]) avisar(guias.shift()[1], '', 2400); }, 120);
 

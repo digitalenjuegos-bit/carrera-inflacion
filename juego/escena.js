@@ -2,7 +2,7 @@
    Solo dibuja; las reglas están en motor.js. El corredor se queda en z = 0 y el mundo avanza hacia la cámara. */
 import * as THREE from 'three';
 import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePeaton } from './motor.js';
-import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, brilloLuz } from './piezas.js';
+import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
 import { crearCorredor, contorno } from './corredor.js';
 import { LS } from '../base/config.js';
@@ -74,8 +74,9 @@ export function crearEscena(canvas) {
 
   /* ══════════ Obstáculos, monedas, ayudas, decisión y estación ══════════ */
   const moldes = crearObstaculos(), usados = new Map(), libres = {};
-  const pedir = t => { const a = (libres[t] ||= []); const g = a.pop() || moldes[t].clone(); g.userData.t = t; g.rotation.set(0, 0, 0); g.visible = true; scene.add(g); return g; };
-  const soltar = g => { g.visible = false; libres[g.userData.t].push(g); };
+  const pedir = t => { const a = (libres[t] ||= []); const g = a.pop() || moldes[t].clone(); g.userData.t = t; g.userData.m = moldes[t]; g.rotation.set(0, 0, 0); g.visible = true; scene.add(g); return g; };
+  const soltar = g => { g.visible = false; if (g.userData.m === moldes[g.userData.t]) libres[g.userData.t].push(g); else scene.remove(g); };   /* las copias del molde viejo se descartan */
+  cargarPeaton().then(m => { if (m) { moldes.peaton = m; libres.peaton = []; } });
   const oroCara = lienzo(128, 128, g => { g.fillStyle = '#f6b81f'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#ffe79a'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 49, 0, 7); g.stroke(); g.fillStyle = '#fff3c0'; g.font = '900 80px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 64, 69); });
   const oro = { metalness: 0.75, roughness: 0.24, emissive: '#ff9d00', emissiveIntensity: 0.22 }, matM = [curvar(new THREE.MeshStandardMaterial({ color: '#ffc531', ...oro })), curvar(new THREE.MeshStandardMaterial({ map: oroCara, ...oro }))];
   const geoM = new THREE.CylinderGeometry(0.36, 0.36, 0.09, 26); const MAXM = 110, monedas = new THREE.InstancedMesh(geoM, [matM[0], matM[1], matM[1]], MAXM); monedas.castShadow = true; monedas.frustumCulled = false; scene.add(monedas);
@@ -139,7 +140,7 @@ export function crearEscena(canvas) {
     const vivos = new Set();
     if (nivel) for (const o of nivel.obs) {
       const r = relativo(o, dl); if (r > 170 || r + o.largo < -9) continue;
-      const poner = (clave, tipo, z) => { vivos.add(clave); let g = usados.get(clave); if (!g) { g = pedir(tipo); usados.set(clave, g); } g.position.set(xObs(o, r), 0, z); return g; };
+      const poner = (clave, tipo, z) => { vivos.add(clave); let g = usados.get(clave); if (!g) { g = pedir(tipo); usados.set(clave, g); } g.position.set(xObs(o, r, c), 0, z); return g; };
       if (o.tipo === 'obra') {   /* cabecera y tramos de 12 m a lo largo de todo el carril cerrado */
         poner('i' + o.id, 'obraIni', -r); for (let k = 0; k * 12 < o.largo; k++) { const zk = r + k * 12; if (zk > 170 || zk + 12 < -9) continue; const s = poner('o' + o.id + '_' + k, 'obra', -zk); s.scale.z = Math.min(1, (o.largo - k * 12) / 12); }
         continue; }
@@ -150,8 +151,11 @@ export function crearEscena(canvas) {
       if (o.tipo === 'carritoMov') { const u = avanceCruce(r), s = Math.sign(o.hacia - o.carril), on = Math.floor(t * 7) % 2 === 0 && u < 1;
         g.rotation.y = -s * Math.sin(u * Math.PI) * 0.4; g.getObjectByName('izq').visible = on && s < 0; g.getObjectByName('der').visible = on && s > 0; const f = g.getObjectByName('flecha'); f.visible = u < 1 && (on || r > 26); f.scale.x = s; }
       if (o.tipo === 'peaton') {   /* camina hacia su lado; al llegar a su carril se queda mirando el celular */
-        const u = avancePeaton(r), anda = u > 0 && u < 1, s = Math.sign(o.hacia - o.carril) || 1, f = t * 9 + o.id;
-        g.rotation.y = s > 0 ? 0 : Math.PI; g.position.y = anda ? Math.abs(Math.sin(f)) * 0.05 : 0;
+        const pd = c.peat && c.peat[o.id], u = avancePeaton(o, r, c), anda = u > 0 && u < 1, f = t * 9 + o.id;
+        const s = pd ? Math.sign(pd.l - pd.x0) || o.s || 1 : Math.sign(o.hacia - o.carril) || 1; o.s = s;
+        /* camina de lado; al plantarse en tu carril gira de a poco hacia ti, todavía mirando el celular */
+        const ry = anda || u === 0 ? (s > 0 ? 0 : Math.PI) : (s > 0 ? -Math.PI / 2 : Math.PI * 1.5);   /* +z es hacia el corredor */
+        g.rotation.y += (ry - g.rotation.y) * Math.min(1, dt * 6); g.position.y = anda ? Math.abs(Math.sin(f)) * 0.05 : 0;
         g.getObjectByName('p0').rotation.z = anda ? Math.sin(f) * 0.5 : 0; g.getObjectByName('p1').rotation.z = anda ? -Math.sin(f) * 0.5 : 0; }
       if (o.tipo === 'peaje') g.children[g.children.length - 1].material.opacity = o.cobrado ? 0.05 : 0.2 + Math.sin(t * 4) * 0.06;
       if (o.roto) { o.tr = (o.tr || 0) + dt; g.position.y = o.tr * 5 - 9 * o.tr * o.tr; g.position.x += o.tr * 3 * (o.carril === 0 ? -1 : 1); g.rotation.set(-o.tr * 7, 0, o.tr * 4); if (o.tr > 1.2) g.visible = false; }

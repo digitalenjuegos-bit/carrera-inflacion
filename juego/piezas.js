@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* ══════════ Curvatura del mundo: la calle se pierde tras el horizonte y dobla suavemente ══════════ */
 export const curva = { value: new THREE.Vector2(0, 0.0009) };
@@ -134,6 +135,20 @@ export function casa(P, x, z, w, r, k, luces = 0.35) {
 }
 
 /* ══════════ Obstáculos ══════════ */
+/* Peatón hecho en Blender (modelos/peaton.py → juego/peaton.glb): mallas «grupo__material__n»; grupos cuerpo, p0, p1.
+   Devuelve el molde listo (mira hacia +x, piernas p0/p1 que giran en la cadera) o null si no carga. */
+export function cargarPeaton() {
+  return new Promise(listo => new GLTFLoader().load(new URL('./peaton.glb', import.meta.url).href, gltf => {
+    const rgb = geo => { const c = geo.attributes.color; if (c && c.itemSize === 4) { const a = new Float32Array(c.count * 3);
+      for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); } return geo; };
+    const por = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); ((por[g] ||= {})[mat] ||= []).push(rgb(o.geometry)); });
+    const raiz = new THREE.Group(), nodos = { cuerpo: raiz };
+    for (const [n, z] of [['p0', -0.1], ['p1', 0.1]]) { const g = new THREE.Group(); g.name = n; g.position.set(0, 0.86, z); raiz.add(g); nodos[n] = g; }
+    for (const g in por) for (const mat in por[g]) { const gs = por[g][mat], geo = gs.length > 1 ? mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)) : gs[0];
+      const m = new THREE.Mesh(geo, MAT[mat] || MAT.mate); m.castShadow = mat === 'mate'; (nodos[g] || raiz).add(m); }
+    listo(raiz); }, undefined, () => listo(null)));
+}
+
 export function crearObstaculos() {
   const o = {};
   { const P = new Pieza(); [-0.8, 0.8].forEach(x => { P.add(redonda(0.14, 1.0, 0.14, 0.04), '#f4f4f0', [x, 0.5, 0]); P.caja('#3a4450', [x, 0.05, 0], [0.2, 0.1, 0.75]); P.add(GEO.esf, '#ffb020', [x, 1.08, 0], 0.22, null, 'luz'); });

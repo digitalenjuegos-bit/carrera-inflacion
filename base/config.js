@@ -24,8 +24,8 @@ export const JUEGO = {
     { clave: 'choques', etiqueta: 'Tropiezos', formato: 'numero', orden: 'asc' }
   ],
   ajustesExtra: [
-    { clave: 'velocidad', etiqueta: 'Velocidad de respuesta en el ranking (no afecta la nota)', opciones: [['60', 'Cuenta, máximo 60 s por pregunta'], ['90', 'Cuenta, máximo 90 s por pregunta'], ['120', 'Cuenta, máximo 2 min por pregunta'], ['180', 'Cuenta, máximo 3 min por pregunta'], ['no', 'No cuenta']], defecto: '90' },
-    { clave: 'ritmo', etiqueta: 'Ritmo de la carrera', opciones: [['suave', 'Suave'], ['normal', 'Normal'], ['rapido', 'Rápido'], ['desafio', 'Desafío: más rápido y chocar cuesta monedas']], defecto: 'normal' }
+    { clave: 'velocidad', etiqueta: 'Velocidad de respuesta en el ranking (no afecta la nota)', opciones: [['60', 'Cuenta, máximo 60 s por pregunta'], ['90', 'Cuenta, máximo 90 s por pregunta'], ['120', 'Cuenta, máximo 2 min por pregunta'], ['180', 'Cuenta, máximo 3 min por pregunta'], ['no', 'No cuenta']], defecto: '90' }
+    /* sin «Ritmo de la carrera»: el juego corre siempre en Desafío (juego/juego.js) */
   ]
 };
 

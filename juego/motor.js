@@ -36,10 +36,17 @@ export const pisoPrecios = r => r > 32 ? 0 : r > 21 ? 1 : r > 11 ? 2 : 3;
 export const altoDe = (o, r) => o.tipo === 'precios' ? PISOS_PRECIOS[pisoPrecios(r)] : TIPOS[o.tipo].alto;
 /* Dónde está (en x) un obstáculo: el carrito que se cruza avisa con luces y pasa de carril entre 26 y 15 m antes */
 export const avanceCruce = r => { const u = Math.max(0, Math.min(1, (26 - r) / 11)); return u * u * (3 - 2 * u); };
-/* El peatón sale de la acera y cruza caminando parejo: cuando llegas, está en el carril «hacia» */
-export const avancePeaton = r => Math.max(0, Math.min(1, (44 - r) / 44));
-const lugarPeaton = (o, r) => { const s = Math.sign(o.hacia - o.carril) || 1, desde = o.carril - 0.85 * s; return desde + (o.hacia - desde) * avancePeaton(r); };
-export const xObs = (o, r) => (o.tipo === 'carritoMov' ? o.carril + (o.hacia - o.carril) * avanceCruce(r) : o.tipo === 'peaton' ? lugarPeaton(o, r) : o.carril) * CARRIL - CARRIL;
+/* Peatón imprudente: sale de la acera mirando el celular y cruza. A 30 m «decide» meterse en el carril
+   donde va el corredor (c.peat guarda la decisión) y llega a pararse ahí unos 8 m antes. Se esquiva cambiándose
+   después de que decide, o se salta alto. Sin corredor (dibujo antiguo, pruebas) va a su carril «hacia». */
+export const PEATON = { sale: 44, decide: 30, llega: 8 };
+const entre = (a, b, r) => Math.max(0, Math.min(1, (a - r) / (a - b)));
+export const avancePeaton = (o, r, c) => { const d = c && c.peat && c.peat[o.id]; return d ? entre(d.r0, PEATON.llega, r) : entre(PEATON.sale, PEATON.llega, r); };
+export function lugarPeaton(o, r, c) {
+  const d = c && c.peat && c.peat[o.id]; if (d) return d.x0 + (d.l - d.x0) * entre(d.r0, PEATON.llega, r);
+  const s = Math.sign(o.hacia - o.carril) || 1, desde = o.carril - 0.85 * s; return desde + (o.hacia - desde) * entre(PEATON.sale, PEATON.llega, r);
+}
+export const xObs = (o, r, c) => (o.tipo === 'carritoMov' ? o.carril + (o.hacia - o.carril) * avanceCruce(r) : o.tipo === 'peaton' ? lugarPeaton(o, r, c) : o.carril) * CARRIL - CARRIL;
 
 function azar(semilla) { let a = semilla >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -125,7 +132,8 @@ export function crearNivel(tramo, total, semilla = 0, ritmo = 1, desafio = false
     return { obs, mon, pod, dec, largo: d + 12 };
   }
   const fin = Math.round(330 + 190 * av), tope = avD < 0.15 ? 1 : avD < 0.35 ? 2 : avD < 0.6 ? 3 : avD < 0.8 ? 4 : 5, piso = Math.max(1, tope - 2);
-  let ultimo = -1, poderes = 0;
+  let ultimo = -1, poderes = 0, peaton = false;
+  const conPeaton = PATRONES.map((p, i) => i).filter(i => PATRONES[i].o.some(x => x[0] === 'peaton'));
   while (d < fin - 50) {
     if (!dec && d > 120) {
       for (let l = 0; l < 3; l++) for (let k = 0; k < 4; k++) mon.push({ id: mon.length, carril: l, d: d + 4 + k * 1.5, y: 0.8 });
@@ -136,6 +144,8 @@ export function crearNivel(tramo, total, semilla = 0, ritmo = 1, desafio = false
     /* los patrones del techo de dificultad salen más seguido al final */
     const peso = i => PATRONES[i].n === tope ? 1 + 2 * D : 1, total_ = posibles.reduce((a, i) => a + peso(i), 0);
     let x = r() * total_, i = posibles[0]; for (const k of posibles) { x -= peso(k); if (x <= 0) { i = k; break; } }
+    if (dec && !peaton) {   /* en cada tramo cruza al menos un peatón imprudente */
+      const ok = conPeaton.filter(k => PATRONES[k].n <= Math.max(2, tope)); i = ok[(tramo + semilla) % ok.length]; peaton = true; }
     const p = PATRONES[i]; ultimo = i;
     const esc = Math.max(0.9, (v / 15) * (1.05 - 0.22 * D)); fmov = 1.4 + 0.9 * D;
     const extension = poner(p, d, r() < 0.5, esc, v) - d;
@@ -160,7 +170,7 @@ function crearTormenta(tramo, total, semilla, ritmo, desafio, largo, r) {
 }
 /* ¿Hay algo en el carril l que el corredor alcanzaría en menos de «seg» segundos (o que ya tiene al lado)? */
 function ocupado(nivel, c, l, seg) {
-  return nivel.obs.some(q => { if (TIPOS[q.tipo].modo === 'cobra' || q.roto) return false; const rq = relativo(q, c.dist); return Math.round(xObs(q, rq) / CARRIL) + 1 === l && rq < (c.vel || 12) * seg && rq + q.largo > -0.8; });
+  return nivel.obs.some(q => { if (TIPOS[q.tipo].modo === 'cobra' || q.roto) return false; const rq = relativo(q, c.dist); return Math.round(xObs(q, rq, c) / CARRIL) + 1 === l && rq < (c.vel || 12) * seg && rq + q.largo > -0.8; });
 }
 
 /* ══════════ Economía: lo que se conserva entre tramos ══════════ */
@@ -187,7 +197,7 @@ export function liquidar(e) {
 export function premiar(e, ok) { e.ipc = Math.max(90, e.ipc + (ok ? -4 : 4)); e.turbo = ok ? 8 : 0; }
 
 /* ══════════ Corredor y simulación ══════════ */
-export const nuevoCorredor = () => ({ dist: 0, carril: 1, previo: 1, x: 0, y: 0, vy: 0, enSuelo: true, agacha: 0, freno: 1, inmune: 0, ola: 0, iman: 0, tasa: 0, quiere: null, coyote: 0, ri: 0, rAviso: false, resiste: false, lluvia: false, trueno: false });
+export const nuevoCorredor = () => ({ dist: 0, carril: 1, previo: 1, x: 0, y: 0, vy: 0, enSuelo: true, agacha: 0, freno: 1, inmune: 0, ola: 0, iman: 0, tasa: 0, quiere: null, coyote: 0, ri: 0, rAviso: false, resiste: false, lluvia: false, trueno: false, peat: {} });
 /* Sube entre tramos y también dentro de cada tramo, cada vez más despacio (como en los corredores del género): de 13 m/s a unos 27 m/s */
 export const velocidadBase = (tramo, total, dist, ritmo = 1) => (12.5 + 10 * (total ? tramo / total : 0) + 4.5 * (1 - Math.exp(-dist / 260))) * ritmo;
 export const relativo = (o, dist) => (o.d - dist) * (o.mov || 1);
@@ -229,11 +239,17 @@ export function paso(c, e, nivel, dt, accion, { tramo = 0, total = 1, ritmo = 1,
   }
   c.ola = Math.max(0, c.ola - (desafio ? DESAFIO.baja : 4) * dt);
 
+  /* El peatón decide meterse en tu carril cuando estás a 30 m */
+  for (const o of nivel.obs) { if (o.tipo !== 'peaton') continue; const r = relativo(o, c.dist);
+    const p = c.peat || {};
+    if (r <= PEATON.decide && r > PEATON.llega && !p[o.id]) { c.peat = { ...p, [o.id]: { l: c.carril, x0: lugarPeaton(o, r, null), r0: r } }; ev.push({ t: 'peaton', o, l: c.carril }); }
+    else if (p[o.id] && r < -10) { const q = { ...p }; delete q[o.id]; c.peat = q; } }   /* ya quedó atrás: se olvida */
+
   /* Suelo: calle, rampa o techo del bus */
   let suelo = 0;
   for (const o of nivel.obs) {
     if (o.tipo !== 'bus') continue;
-    const r = relativo(o, c.dist); if (r > RAMPA + 1 || r + o.largo < -1 || Math.abs(c.x - xObs(o, r)) > 1.15) continue;
+    const r = relativo(o, c.dist); if (r > RAMPA + 1 || r + o.largo < -1 || Math.abs(c.x - xObs(o, r, c)) > 1.15) continue;
     const H = TIPOS.bus.alto;
     if (o.rampa && r > 0 && r <= RAMPA) { const h = H * (1 - r / RAMPA); if (c.y >= h - 0.9) suelo = Math.max(suelo, h); }
     else if (r <= 0.4 && r + o.largo >= -0.3 && c.y >= H - 0.55) suelo = Math.max(suelo, H);
@@ -252,7 +268,7 @@ export function paso(c, e, nivel, dt, accion, { tramo = 0, total = 1, ritmo = 1,
   for (const o of nivel.obs) {
     if (o.roto) continue;
     const r = relativo(o, c.dist); if (r > 0.15 || r + o.largo < -0.1) continue;
-    const lado = Math.abs(c.x - xObs(o, r)), T = TIPOS[o.tipo];
+    const lado = Math.abs(c.x - xObs(o, r, c)), T = TIPOS[o.tipo];
     if (lado > (T.ancho || 1.0)) continue;
     if (T.modo === 'cobra') { if (!o.cobrado && c.y < 3) { o.cobrado = true; const m = e.monedas > 0 ? Math.max(1, Math.round(e.monedas * IMPUESTO)) : 0; e.monedas -= m; ev.push({ t: 'impuesto', o, monto: m }); } continue; }
     if (T.modo === 'salta' && c.y > altoDe(o, r) - 0.42) continue;
@@ -261,7 +277,7 @@ export function paso(c, e, nivel, dt, accion, { tramo = 0, total = 1, ritmo = 1,
     if (o.rampa && c.enSuelo && c.y > 1.5) continue;
     if (c.inmune > 0) continue;
     /* De costado contra algo largo: rebota a su carril */
-    const lo = Math.round(xObs(o, r) / CARRIL) + 1;   /* carril donde está ahora (el carrito que se cruza cambia) */
+    const lo = Math.round(xObs(o, r, c) / CARRIL) + 1;   /* carril donde está ahora (el carrito que se cruza cambia) */
     if (T.modo === 'bloque' && lado > 0.55 && r < -0.7 && c.carril === lo && c.previo !== c.carril) {
       c.carril = c.previo; c.ola = Math.min(100, c.ola + 22); c.inmune = 0.45; ev.push({ t: 'roce', o }); continue;
     }
@@ -273,7 +289,7 @@ export function paso(c, e, nivel, dt, accion, { tramo = 0, total = 1, ritmo = 1,
       ev.push({ t: 'choque', o, perdio, racha });
     }
     if (T.modo === 'bloque') {   /* pasa al carril de al lado que esté libre */
-      const libre = [c.carril - 1, c.carril + 1].filter(l => l >= 0 && l <= 2).find(l => !nivel.obs.some(q => { const rq = relativo(q, c.dist); return q !== o && Math.round(xObs(q, rq) / CARRIL) + 1 === l && TIPOS[q.tipo].modo === 'bloque' && rq < 5 && rq + q.largo > -1; }));
+      const libre = [c.carril - 1, c.carril + 1].filter(l => l >= 0 && l <= 2).find(l => !nivel.obs.some(q => { const rq = relativo(q, c.dist); return q !== o && Math.round(xObs(q, rq, c) / CARRIL) + 1 === l && TIPOS[q.tipo].modo === 'bloque' && rq < 5 && rq + q.largo > -1; }));
       if (libre !== undefined) { c.previo = c.carril; c.carril = libre; }
     } else o.roto = true;
   }

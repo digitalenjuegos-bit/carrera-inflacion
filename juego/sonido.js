@@ -20,6 +20,7 @@ export const sonar = {
   poder() { [523, 784, 1047, 1318].forEach((f, i) => tono(f, 0.14, { tipo: 'triangle', vol: 0.11, a: i * 0.06 })); }, decision() { [392, 587].forEach((f, i) => tono(f, 0.2, { tipo: 'triangle', vol: 0.12, a: i * 0.1 })); },
   alcanzado() { tono(400, 0.7, { tipo: 'sawtooth', vol: 0.12, fin: 70 }); }, acierto() { [523, 659, 784, 1047].forEach((f, i) => tono(f, 0.18, { tipo: 'triangle', vol: 0.13, a: i * 0.08 })); }, fallo() { tono(330, 0.18, { tipo: 'triangle', vol: 0.12 }); tono(247, 0.3, { tipo: 'triangle', vol: 0.12, a: 0.15 }); },
   meta() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tono(f, i > 4 ? 0.45 : 0.16, { tipo: 'triangle', vol: 0.12, a: i * 0.11 })); },
+  bocina() { tono(415, 0.16, { tipo: 'square', vol: 0.07 }); tono(415, 0.22, { tipo: 'square', vol: 0.07, a: 0.2 }); tono(330, 0.22, { tipo: 'square', vol: 0.05, a: 0.2 }); },
   estacion() { [659, 523, 784].forEach((f, i) => tono(f, 0.3, { vol: 0.12, a: i * 0.16 })); }, cuenta(ya) { tono(ya ? 880 : 440, ya ? 0.4 : 0.14, { tipo: 'square', vol: 0.05 }); }
 };
 /* Tormenta: trueno (crujido + retumbo largo), silbido de viento y lluvia continua */

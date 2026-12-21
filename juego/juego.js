@@ -7,6 +7,7 @@
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { crearVelocidad } from '../base/velocidad.js';
 import { entrarSala, cuentaAtras, avisoCerrada } from '../base/sala.js';
+import { avisoTiempo } from '../base/candado.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as M from './motor.js';
 import { crearEscena } from './escena.js';
@@ -244,15 +245,18 @@ if (sala && !sala.solo) {
     otros.forEach((o, k) => { if (!vistos.has(k)) otros.delete(k); });
   });
 }
+/* El docente cerró la sala o se acabó el tiempo de clase (porHora): se detiene la carrera. Con todo respondido se
+   registra la nota; si faltan preguntas, queda guardado sin nota */
+function cerrarPartida(porHora) {
+  if (finalizando || fase === 'fin' || fase === 'cerrada') return;
+  if (respondidas.size >= N) { $('ciCapa').hidden = true; finalizar(true); return; }
+  if (fase === 'estacion' && !respondidas.has(st.qPos)) vel.interrumpir();
+  st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); entradas = []; $('ciCapa').hidden = true;
+  if (porHora) avisoTiempo(respondidas.size, N); else avisoCerrada(textoCerrada(respondidas.size, N));
+}
+sesion.alCerrarse(() => cerrarPartida(true));
 if (sala) {
-  /* El docente cerró la sala: se detiene la carrera. Con todo respondido se registra la nota; si faltan preguntas, queda guardado sin nota */
-  sala.alCerrarse(() => {
-    if (finalizando || fase === 'fin') return;
-    if (respondidas.size >= N) { $('ciCapa').hidden = true; finalizar(true); return; }
-    if (fase === 'estacion' && !respondidas.has(st.qPos)) vel.interrumpir();
-    st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); entradas = []; $('ciCapa').hidden = true;
-    avisoCerrada(textoCerrada(respondidas.size, N));
-  });
+  sala.alCerrarse(() => cerrarPartida(false));
   sala.mover(() => ({ lugar: tramoN, dx: nivel ? corredor.dist : 0, dy: corredor.x, puntos: Math.round(st.metros), prog: nivel ? (tramoN + Math.min(1, corredor.dist / nivel.largo)) / (N + 1) : tramoN / (N + 1), llegada: st.llegada || 0 }));
 }
 

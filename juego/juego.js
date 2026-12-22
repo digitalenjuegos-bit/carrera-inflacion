@@ -251,7 +251,7 @@ async function finalizar(directo = false) {
     datos: [[real, 'Ingreso real'], [ec.choques, 'Tropiezos'], vel.activa ? [vel.texto(), 'Tiempo de respuesta'] : [t, 'Tiempo']],
     extras: [...(vel.activa ? [['Tiempo de respuesta (aciertos)', vel.texto()]] : []), ['Ingreso nominal', ec.monedas + ' monedas'], ['Índice de precios final', Math.round(ec.ipc)], ['Ingreso real', real], ['Tropiezos', ec.choques], ['Tiempo corriendo', t]] });
   if (tablero) tablero.quitar();
-  if (salaTermina) salaTermina.then(s => { const c = tarjetaSala((tablero && tablero.fin) || s); if (c) $('final').append(c); }).catch(() => {});
+  if (salaTermina) salaTermina.then(s => { const c = tarjetaSala((tablero && tablero.fin) || s, sala); if (c) $('final').append(c); }).catch(() => {});
 }
 
 /* ══════════ Sala en línea: puesto, compañeros en la calle y cierre ══════════
@@ -289,7 +289,7 @@ function cerrarPartida(porHora) {
   if (respondidas.size >= N) { $('ciCapa').hidden = true; finalizar(true); return; }
   if (fase === 'estacion' && !respondidas.has(st.qPos)) vel.interrumpir();
   st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); lluvia(false); entradas = []; $('ciCapa').hidden = true;
-  if (porHora) avisoTiempo(respondidas.size, N); else avisoCerrada(textoCerrada(respondidas.size, N));
+  if (porHora) avisoTiempo(respondidas.size, N); else { avisoCerrada(textoCerrada(respondidas.size, N)); sesion.esperarNota(); }
 }
 sesion.alCerrarse(() => cerrarPartida(true));
 if (sala) {

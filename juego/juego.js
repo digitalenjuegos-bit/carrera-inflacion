@@ -6,7 +6,9 @@
    ══════════════════════════════════════════════════════════════════════════ */
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { crearVelocidad } from '../base/velocidad.js';
-import { entrarSala, cuentaAtras, avisoCerrada } from '../base/sala.js';
+import { podioEnJuego } from '../base/podio.js';
+import { dormirOculto } from '../base/pulso.js';
+import { entrarSala, salidaComun, avisoCerrada } from '../base/sala.js';
 import { avisoTiempo } from '../base/candado.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as M from './motor.js';
@@ -20,7 +22,7 @@ const canvas = $('ciEscena'), t0 = performance.now(), E3 = crearEscena(canvas); 
 if (!E3) document.body.insertAdjacentHTML('afterbegin', '<p class="ev-card" style="position:relative;z-index:9">Este equipo no puede mostrar gráficos 3D. Prueba con otro navegador o computador.</p>');
 
 /* ══════════ Estado de pantalla ══════════ */
-let fase = 'portada', corredor = M.nuevoCorredor(), nivel = null, ec = M.economiaInicial(), recorrido = 0, sacudir = 0, pausado = false, docente = false, entradas = [], tiempoMs = 0, ultimo = performance.now(), acum = 0;
+let fase = 'portada', corredor = M.nuevoCorredor(), nivel = null, ec = M.economiaInicial(), recorrido = 0, sacudir = 0, pausado = false, docente = false, mirando = false, entradas = [], tiempoMs = 0, ultimo = performance.now(), acum = 0;
 let tramoN = 0, sesion = null, N = 1, ritmo = 1, desafio = false, semilla = 0, st = null, vel = null; const respondidas = new Set();
 const PASO = 1 / 60;
 const otros = new Map(); let tablero = null;   /* sala en línea (ver más abajo) */
@@ -28,7 +30,7 @@ const otros = new Map(); let tablero = null;   /* sala en línea (ver más abajo
 function cuadro(ahora) {
   requestAnimationFrame(cuadro);
   const dt = Math.min(0.1, (ahora - ultimo) / 1000); ultimo = ahora; if (!E3 || fase === 'fin') return;
-  const parado = pausado || docente || document.hidden || fase === 'cerrada';
+  const parado = pausado || docente || mirando || document.hidden || fase === 'cerrada';
   if (!parado) {
     if (fase === 'portada') { recorrido += 9 * dt; corredor.vel = 10; }
     if (fase === 'corre') { acum += dt; while (acum >= PASO && fase === 'corre') { acum -= PASO; simular(); } }
@@ -69,7 +71,7 @@ function clima(dt) {
 async function fundir(f) { const v = $('ciFundido'); v.classList.add('ver'); await espera(320); f(); await espera(80); v.classList.remove('ver'); }
 
 /* Si el equipo va lento, baja la calidad sola */
-let mt = 0, mn = 0; function medir(dt) { if (pausado || docente) return; mt += dt; mn++; if (mt > 3) { if (mn / mt < 30) E3.aliviar(); mt = mn = 0; } }
+let mt = 0, mn = 0; function medir(dt) { if (pausado || docente || mirando) return; mt += dt; mn++; if (mt > 3) { if (mn / mt < 30) E3.aliviar(); mt = mn = 0; } }
 
 function simular() {
   const antes = corredor.dist, ev = M.paso(corredor, ec, nivel, PASO, entradas.shift() || null, { tramo: respondidas.size, total: N, ritmo, desafio });
@@ -158,7 +160,7 @@ let reanudo = 0;
 function pausar(si) {   /* al volver de la pausa hay 3-2-1: nadie choca en el primer cuadro */
   if (fase !== 'corre') return;
   if (si) { reanudo++; $('ciCuenta').textContent = ''; if (pausado && !$('ciCapa').hidden) return; pausado = true; musica(false); lluvia(false); $('ciPausa').textContent = '▶';
-    const b = el('button', 'ev-btn verde grande', 'Continuar'); b.type = 'button'; b.onclick = () => pausar(false); $('ciCard').replaceChildren(el('h2', null, 'Pausa'), ...(reto ? [el('p', 'ci-liq', textoReto())] : []), b); $('ciCapa').hidden = false; b.focus(); return; }
+    const b = el('button', 'ev-btn verde grande', 'Continuar'); b.type = 'button'; b.onclick = () => pausar(false); $('ciCard').replaceChildren(el('h2', null, 'Pausa'), ...(sala && !sala.solo ? [el('p', 'ci-liq', 'La competencia sigue: el reloj de la sala no se detiene. Tu corredor te espera aquí y no pierdes nada.')] : []), ...(reto ? [el('p', 'ci-liq', textoReto())] : []), b); $('ciCapa').hidden = false; b.focus(); return; }
   if (!pausado || $('ciCapa').hidden) return; $('ciCapa').hidden = true; const k = ++reanudo;
   (async () => { for (const x of ['3', '2', '1']) { if (k !== reanudo) return; $('ciCuenta').textContent = x; sonar.cuenta(false); await new Promise(r => setTimeout(r, 380)); }
     if (k !== reanudo) return; $('ciCuenta').textContent = ''; pausado = false; ultimo = performance.now(); entradas = []; musica(true); if (corredor.lluvia) lluvia(true); $('ciPausa').textContent = '⏸'; })();
@@ -200,10 +202,10 @@ async function correr() {
   }
   fase = 'cuenta'; if (E3) E3.ponerZona(z); hud();
   if (nueva && respondidas.size) { cartel(); await espera(1300); }
-  if (salidaSala) { salidaSala = false; await cuentaAtras(x => sonar.cuenta(x === 'ya')); if (sala && !sala.solo) st.salaIni = Date.now(); }   /* todo el curso sale a la vez */
+  if (salidaSala) { salidaSala = false; await salidaComun(sala, x => sonar.cuenta(x === 'ya')); }   /* todo el curso sale a la vez */
   else { for (const x of ['3', '2', '1']) { while (docente || document.hidden) await espera(200); $('ciCuenta').textContent = x; sonar.cuenta(false); await espera(respondidas.size ? 420 : 620); }
     $('ciCuenta').textContent = ''; sonar.cuenta(true); }
-  if (sala && !sala.solo && !st.salaIni) st.salaIni = Date.now();   /* quien entra tarde cuenta desde su propia salida */ fase = 'corre'; ultimo = performance.now(); musica(true);
+  fase = 'corre'; ultimo = performance.now(); musica(true);
   if (!document.hasFocus()) pausar(true);
   if (reto) avisar(`Reto del tramo: ${reto.texto(reto.meta)}. Premio: ${BONO} monedas.`, '', 3200);
   if (respondidas.size === 0) { const tactil = matchMedia('(pointer: coarse)').matches; guias = [[4, tactil ? 'Desliza a los lados para cambiar de carril' : 'Usa ← y → para cambiar de carril'], [72, tactil ? 'Desliza hacia arriba para saltar' : 'Pulsa ↑ o Espacio para saltar'], [117, tactil ? 'Desliza hacia abajo para agacharte' : 'Pulsa ↓ para agacharte']]; if (desafio) guias.push([160, 'Ojo: cada tropiezo te quita monedas y, si la ola te alcanza, se lleva un tercio.']); }
@@ -241,7 +243,7 @@ let finalizando = false;
 async function finalizar(directo = false) {
   if (finalizando) return; finalizando = true; st.fase = 'fin'; guardar();
   if (!directo) { fase = 'llegada'; llegadaT = 0; sonar.meta(); $('ciOla').classList.remove('ver'); $('ciVelo').style.opacity = 0; }
-  if (sala && !sala.solo && !st.llegada) st.llegada = sala.llegadaPrevia || (st.salaIni ? Math.max(1, Math.round((Date.now() - st.salaIni) / 1000)) : 0);
+  if (sala && !sala.solo && !st.llegada) st.llegada = sala.llegadaPrevia || Math.max(1, Math.round((sala.hora() - sala.inicio) / 1000));
   const salaTermina = sala ? sala.terminar() : null;   /* en paralelo: no demora ni condiciona la nota */
   const real = M.ingresoReal(ec), sg = Math.round(tiempoMs / 1000), t = Math.floor(sg / 60) + ':' + String(sg % 60).padStart(2, '0');
   const [res] = await Promise.all([sesion.terminar({ metricas: { ...vel.metrica(), real, choques: ec.choques, timeMs: Math.round(tiempoMs) } }), espera(directo ? 0 : 3600)]);   /* la nota se guarda mientras celebra */
@@ -294,7 +296,10 @@ function cerrarPartida(porHora) {
 sesion.alCerrarse(() => cerrarPartida(true));
 if (sala) {
   sala.alCerrarse(() => cerrarPartida(false));
-  sala.mover(() => ({ lugar: tramoN, dx: nivel ? corredor.dist : 0, dy: corredor.x, puntos: M.ingresoReal(ec), prog: nivel ? (tramoN + Math.min(1, corredor.dist / nivel.largo)) / (N + 1) : tramoN / (N + 1), llegada: st.llegada || 0 }));
+  sala.mover(() => ({ lugar: tramoN, dx: nivel ? corredor.dist : 0, dy: corredor.x, puntos: M.ingresoReal(ec), prog: nivel ? (tramoN + Math.min(1, corredor.dist / nivel.largo)) / (N + 1) : tramoN / (N + 1), llegada: st.llegada || 0 }), dormirOculto);   /* el puesto y los compañeros se mantienen al día aunque la ventana no se vea */
+  /* Podio en la pantalla del estudiante al terminar la competencia o cerrarse la sala */
+  podioEnJuego({ sala, ada: sesion.examen.titulo || '', curso: sesion.estudiante.curso, vel: vel, jugando: () => !finalizando && fase !== 'fin' && fase !== 'cerrada', ocupado: () => fase === 'estacion' && !$('ciCapa').hidden,
+    alAbrir() { mirando = true; entradas = []; musica(false); lluvia(false); }, alCerrar() { mirando = false; ultimo = performance.now(); if (fase === 'corre' && !pausado) { pausar(true); pausar(false); }   /* vuelve con 3-2-1 */ } });
 }
 
 /* ══════════ Arranque y reanudar ══════════ */

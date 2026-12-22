@@ -110,10 +110,14 @@ export function crearNivel(tramo, total, semilla = 0, ritmo = 1, desafio = false
   const poner = (p, d, esp, esc, v = 15) => {
     const c = x => esp ? 2 - x : x, finBus = {}; let fin = d;
     const cambio = av > 0.3 ? r() : 1;   /* variantes: valla↔cajas para que no se memorice */
+    /* Desde la misión 2 los buses quietos empiezan a circular en contra (cada vez más). No se mueven los que sirven de rampa,
+       los del tren ni los que llevan monedas en el techo. Llegan al mismo punto y a la misma hora: solo se ven venir antes. */
+    const techo = new Set(p.m.filter(m => m[3] === 'techo').map(m => m[0])), tren = p.o.some(x => x[3] === 'sig');
+    const pMov = tramo >= 2 && !tren ? Math.min(0.9, 0.62 + 0.4 * av) : 0;
     p.o.forEach(([tipo, l, m, x]) => { const t = cambio < 0.5 && (tipo === 'valla' || tipo === 'cajas') ? (tipo === 'valla' ? 'cajas' : 'valla') : tipo;
       /* 'sig': bus del tren que va detrás del anterior con un hueco de ~0,36 s (saltable desde el techo; si no saltas, caes y chocas) */
       const od = x === 'sig' && finBus[l] != null ? finBus[l] + v * 0.36 : d + m * esc, largo = typeof x === 'number' ? x * esc : TIPOS[t].largo;
-      const o = { id: obs.length, tipo: t, carril: c(l), d: od, largo, rampa: x === 'rampa', mov: x === 'mov' ? fmov : 0 };
+      const o = { id: obs.length, tipo: t, carril: c(l), d: od, largo, rampa: x === 'rampa', mov: x === 'mov' ? fmov : t === 'bus' && x === undefined && !techo.has(l) && r() < pMov ? fmov : 0 };
       if (t === 'carritoMov' || t === 'peaton') o.hacia = c(+String(x).slice(1));
       if (t === 'bus') finBus[l] = od + largo;
       obs.push(o); fin = Math.max(fin, od + largo); });
@@ -131,7 +135,7 @@ export function crearNivel(tramo, total, semilla = 0, ritmo = 1, desafio = false
     poner(PATRONES[2], d, false, 1); d += 50;
     return { obs, mon, pod, dec, largo: d + 12 };
   }
-  const fin = Math.round(330 + 190 * av), tope = avD < 0.15 ? 1 : avD < 0.35 ? 2 : avD < 0.6 ? 3 : avD < 0.8 ? 4 : 5, piso = Math.max(1, tope - 2);
+  const fin = Math.round(largoTramo(tramo, total)), tope = avD < 0.15 ? 1 : avD < 0.35 ? 2 : avD < 0.6 ? 3 : avD < 0.8 ? 4 : 5, piso = Math.max(1, tope - 2);
   let ultimo = -1, poderes = 0, peaton = false;
   const conPeaton = PATRONES.map((p, i) => i).filter(i => PATRONES[i].o.some(x => x[0] === 'peaton'));
   while (d < fin - 50) {
@@ -147,7 +151,7 @@ export function crearNivel(tramo, total, semilla = 0, ritmo = 1, desafio = false
     if (dec && !peaton) {   /* en cada tramo cruza al menos un peatón imprudente */
       const ok = conPeaton.filter(k => PATRONES[k].n <= Math.max(2, tope)); i = ok[(tramo + semilla) % ok.length]; peaton = true; }
     const p = PATRONES[i]; ultimo = i;
-    const esc = Math.max(0.9, (v / 15) * (1.05 - 0.22 * D)); fmov = 1.4 + 0.9 * D;
+    const esc = Math.max(0.9, (v / 15) * (1.05 - 0.22 * D)); fmov = 1.4 + 0.9 * D + 0.3 * av;
     const extension = poner(p, d, r() < 0.5, esc, v) - d;
     d += extension + v * (desafio ? 1.25 - 0.8 * D : 1.5 - 0.85 * D);   /* respiro entre patrones: de 1,5 s a 0,65 s (Desafío: de 1,25 s a 0,45 s) */
     if (poderes < 2 && (poderes === 0 || d > 220)) { pod.push({ id: pod.length, tipo: (tramo + poderes) % 2 ? 'subsidio' : 'tasa', carril: Math.floor(r() * 3), d: d - v * 0.4, y: 1 }); poderes++; }
@@ -199,7 +203,11 @@ export function premiar(e, ok) { e.ipc = Math.max(90, e.ipc + (ok ? -4 : 4)); e.
 /* ══════════ Corredor y simulación ══════════ */
 export const nuevoCorredor = () => ({ dist: 0, carril: 1, previo: 1, x: 0, y: 0, vy: 0, enSuelo: true, agacha: 0, freno: 1, inmune: 0, ola: 0, iman: 0, tasa: 0, quiere: null, coyote: 0, ri: 0, rAviso: false, resiste: false, lluvia: false, trueno: false, peat: {} });
 /* Sube entre tramos y también dentro de cada tramo, cada vez más despacio (como en los corredores del género): de 13 m/s a unos 27 m/s */
-export const velocidadBase = (tramo, total, dist, ritmo = 1) => (12.5 + 10 * (total ? tramo / total : 0) + 4.5 * (1 - Math.exp(-dist / 260))) * ritmo;
+/* Velocidad continua en toda la partida: nunca baja de una misión a la siguiente. En Desafío va de 15 m/s al salir
+   a ~34 m/s al final de la última misión (el tope que se probó jugable con una acción cada 0,35 s). */
+export const largoTramo = (tramo, total) => 330 + 190 * (total ? tramo / total : 0);
+export const avancePartida = (tramo, total, dist) => total ? Math.min(1, (tramo + Math.min(1, Math.max(0, dist) / largoTramo(tramo, total))) / (total + 1)) : 0;
+export const velocidadBase = (tramo, total, dist, ritmo = 1) => (12.5 + 16 * Math.pow(avancePartida(tramo, total, dist), 0.9)) * ritmo;
 export const relativo = (o, dist) => (o.d - dist) * (o.mov || 1);
 const xDe = l => (l - 1) * CARRIL;
 

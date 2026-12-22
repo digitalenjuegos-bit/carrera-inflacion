@@ -3,7 +3,7 @@
    Todo es diseño propio y estilizado (ningún edificio real copiado, ninguna marca). */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Pieza, GEO, curvar, lienzo, palma, farol, banca, maceta, casa } from './piezas.js';
+import { Pieza, GEO, BARRIO, curvar, lienzo, palma, farol, banca, maceta, casa } from './piezas.js';
 
 export const TRAMO = 40;
 const azar = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -55,8 +55,9 @@ export const ACERAS = {
 };
 
 /* ══════════ Detalles compartidos ══════════ */
-const ROPA = ['#e4513f', '#2f7de1', '#2f9e6e', '#f2b632', '#8a4fd0', '#ff7a9c', '#f7f3e8', '#27303a', '#3fb6c8'], PIEL = ['#7a4a2c', '#a8683e', '#c58c5c', '#e0b083', '#5a3520'];
-function persona(P, x, z, r, giro = 0) {   /* peatón sencillo, quieto */
+const ROPA = ['#e4513f', '#2f7de1', '#2f9e6e', '#f2b632', '#8a4fd0', '#ff7a9c', '#f7f3e8', '#27303a', '#3fb6c8'], PIEL = ['#7a4a2c', '#a8683e', '#c58c5c', '#e0b083', '#5a3520'], PIEL_B = ['#8f5a38', '#b57548', '#cf9566', '#e6b98e', '#6e452c'];
+function persona(P, x, z, r, giro = 0) {   /* vecino quieto: seis figuras de Blender con ropa, piel y pelo variados */
+  if (BARRIO.size) { const uno = l => l[Math.floor(r() * l.length)]; P.modelo('vecino-' + Math.floor(r() * 6), [x, x > 8.4 ? Math.floor((x - 8.1) / 0.62) * 0.34 : 0.16, z], 0.94 + r() * 0.12, giro * 0.6 + (r() - 0.5) * 0.7, { ropa: uno(ROPA), piel: uno(PIEL_B), pelo: uno(['#2a1a14', '#4a2d1c', '#1c1718', '#6b4326']) }); return; }
   const c = ROPA[Math.floor(r() * ROPA.length)], pa = ['#27436b', '#3a3a40', '#6b5a44', '#1f5f5a'][Math.floor(r() * 4)], pi = PIEL[Math.floor(r() * PIEL.length)], a = 0.92 + r() * 0.18, s = Math.sin(giro), k = Math.cos(giro);
   const en = (dx, dz) => [x + dx * k + dz * s, z - dx * s + dz * k];
   for (const l of [-1, 1]) { const [px, pz] = en(l * 0.1, 0); P.add(GEO.cil6, pa, [px, 0.42 * a, pz], [0.13, 0.84 * a, 0.13]); P.add(GEO.esfB, '#2a2a2e', [px, 0.05, pz], [0.15, 0.1, 0.22]); }
@@ -155,6 +156,7 @@ function edificio(P, L, x, z, w, r, k, marco) {
   P.caja('#6f7780', [f - 0.6, 3.15, z], [1.3, 0.08, w * 0.9], [0, 0, 0.18]);
 }
 function puesto(P, x, z, r, k) {   /* puesto de vereda: mesa, mercadería y sombrilla */
+  if (BARRIO.size) { P.modelo('puesto-' + k % 2, [x, 0.14, z], 1, 0, { ropa: COLS[k % 8] }); return; }
   P.caja('#e8e2d6', [x, 0.75, z], [1.2, 0.08, 1.8]); for (const a of [-1, 1]) for (const b of [-1, 1]) P.add(GEO.cil6, '#6a6f75', [x + a * 0.5, 0.37, z + b * 0.8], [0.05, 0.74, 0.05]);
   for (let q = 0; q < 6; q++) P.caja(ROPA[(k + q) % ROPA.length], [x + (q % 2 - 0.5) * 0.5, 0.9 + Math.floor(q / 4) * 0.12, z - 0.6 + (q % 3) * 0.6], [0.45, 0.16, 0.5]);
   const c = COLS[k % 8]; P.add(GEO.cil6, '#5a5f66', [x, 1.5, z], [0.05, 1.5, 0.05]); P.add(new THREE.ConeGeometry(1.4, 0.55, 10, 1, true), c, [x, 2.4, z], 1, null, 'hoja');

@@ -2,7 +2,7 @@
    Solo dibuja; las reglas están en motor.js. El corredor se queda en z = 0 y el mundo avanza hacia la cámara. */
 import * as THREE from 'three';
 import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePeaton } from './motor.js';
-import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, cargarObstaculos, cargarMonstruo, brilloLuz } from './piezas.js';
+import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, cargarObstaculos, cargarBarrio, cargarMonstruo, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
 import { crearCorredor, contorno } from './corredor.js';
 import { LS } from '../base/config.js';
@@ -56,6 +56,8 @@ export function crearEscena(canvas) {
   const fondo = new THREE.Group(); scene.add(fondo); let rueda = null, cuadras = [], zonaActual = -1;
   const pm = new THREE.PMREMGenerator(R), acerasZ = {};
   const tirar = o => o.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (m.material.userData.propio) m.material.dispose(); } });
+  const armarCuadras = z => { cuadras.forEach(g => { scene.remove(g); tirar(g); }); cuadras = Array.from({ length: NT }, (_, i) => { const g = cuadra(z, i); scene.add(g); return g; }); };
+  cargarBarrio().then(ok => { if (ok && zonaActual >= 0) armarCuadras(zonaActual); });   /* gente, palmas y puestos de Blender */
   function ponerZona(z) {
     if (z === zonaActual) return; zonaActual = z; const Z = ZONAS[z];
     const cielo = pintarCielo(Z); cielo.mapping = THREE.EquirectangularReflectionMapping; if (scene.background) scene.background.dispose(); scene.background = cielo;
@@ -65,7 +67,7 @@ export function crearEscena(canvas) {
     hemi.color.set(Z.hemi[0]); hemi.groundColor.set(Z.hemi[1]); hemi.intensity = Z.hemi[2]; sol.color.set(Z.luz[0]); sol.intensity = Z.luz[1]; relleno.intensity = Z.relleno; R.toneMappingExposure = Z.exp; brilloLuz.value = Z.brillo; contorno.value.set(Z.hemi[0]).multiplyScalar(z === 3 ? 0.75 : z === 2 ? 0.5 : 0.3);
     const [pi, pd] = acerasZ[Z.id] ||= ACERAS[Z.id].map(f => piso(f, 3, 4, 512, 512)); aceraI.material = pi; aceraD.material = pd;
     rio.visible = Z.rio; tierraI.visible = !Z.rio; lanchas.forEach(l => { l.visible = Z.rio; });
-    cuadras.forEach(g => { scene.remove(g); tirar(g); }); cuadras = Array.from({ length: NT }, (_, i) => { const g = cuadra(z, i); scene.add(g); return g; });
+    armarCuadras(z);
     fondo.children.slice().forEach(g => { fondo.remove(g); tirar(g); }); const f = crearFondo(z); fondo.add(f.grupo); rueda = f.rueda;
   }
 

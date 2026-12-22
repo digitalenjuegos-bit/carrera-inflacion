@@ -34,6 +34,8 @@ export const GEO = {
 };
 export const redonda = (x, y, z, r = 0.08, s = 2) => new RoundedBoxGeometry(x, y, z, s, r);
 
+/* Gente, palmas, faroles, bancas, macetas y puestos hechos en Blender (modelos/barrio.py). Vacío = se usan las piezas en código */
+export const BARRIO = new Map();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _c = new THREE.Color();
 export class Pieza {
   constructor() { this.l = { mate: [], brillo: [], luz: [], hoja: [] }; this.marco = null; }
@@ -45,6 +47,16 @@ export class Pieza {
     const n = g.attributes.position.count, col = new Float32Array(n * 3); _c.set(color);
     const y0 = this.marco ? this.marco.elements[13] : 0; for (let i = 0; i < n; i++) { const k = ao ? 1 - ao * Math.max(0, 1 - (g.attributes.position.getY(i) - y0) / 1.6) : 1; col.set([_c.r * k, _c.g * k, _c.b * k], i * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.l[mat].push(g); return this;
+  }
+  /* modelo de Blender (barrio.glb): sus partes se suman a la misma malla; tintes = {ropa, piel, pelo} */
+  modelo(grupo, [x, y, z], s = 1, giro = 0, tintes = {}) {
+    const [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
+    for (const { mat, geo } of BARRIO.get(grupo)) {
+      const g = geo.clone(); _q.setFromEuler(_e.set(0, giro, 0)); g.applyMatrix4(_m.compose(new THREE.Vector3(x, y, z), _q, new THREE.Vector3(sx, sy, sz))); if (this.marco) g.applyMatrix4(this.marco);
+      if (!this.l[mat]) { const a = g.attributes.color.array; _c.set(tintes[mat] || '#ffffff'); for (let i = 0; i < a.length; i += 3) { a[i] *= _c.r; a[i + 1] *= _c.g; a[i + 2] *= _c.b; } }
+      (this.l[mat] || this.l.mate).push(g);
+    }
+    return this;
   }
   caja(c, p, s, r, m, ao) { return this.add(GEO.caja, c, p, s, r, m, ao); }
   /* sombra = proyecta sombra */
@@ -80,6 +92,7 @@ function geoPalma() {   /* hoja de palma: nervio curvo con foliolos a cada lado 
 }
 const HOJA = geoPalma();
 export function palma(P, x, z, h, r) {
+  if (BARRIO.size) { const e = 0.94 + r() * 0.16; P.modelo('palma-' + (r() < 0.5 ? 0 : 1), [x, 0, z], [e, h / 6.4, e], r() * 6.28); return; }
   const inc = (r() - 0.5) * 0.9, en = u => x + inc * u * u, NS = 12, t = h / NS;   /* tronco curvo y anillado */
   for (let k = 0; k < NS; k++) { const u = (k + 0.5) / NS, gr = 0.4 - 0.17 * Math.sqrt(u), g = -Math.atan(2 * inc * u / h); P.add(GEO.cil, k % 2 ? '#a58d6d' : '#98805f', [en(u), (k + 0.5) * t, z], [gr, t * 1.06, gr], [0, 0, g], 'mate', 0.25); P.add(GEO.cil, '#7f694d', [en((k + 1) / NS), (k + 1) * t, z], [gr + 0.025, 0.045, gr + 0.025], [0, 0, g]); }
   const py = h;
@@ -87,12 +100,14 @@ export function palma(P, x, z, h, r) {
   for (let k = 0; k < 3; k++) P.add(GEO.esfB, '#8a5a2c', [cx + Math.cos(k * 2.1) * 0.2, py - 0.18, z + Math.sin(k * 2.1) * 0.2], 0.24);
 }
 export function farol(P, x, z) {
+  if (BARRIO.size) { P.modelo('farol', [x, 0, z]); return; }
   P.add(GEO.cil, '#22483f', [x, 0.18, z], [0.34, 0.36, 0.34]); P.add(GEO.cil6, '#22483f', [x, 2.1, z], [0.11, 4.2, 0.11]);
   P.caja('#22483f', [x, 4.1, z], [1.1, 0.07, 0.07]);
   [-0.5, 0.5].forEach(d => { P.add(GEO.esf, '#fff0c2', [x + d, 3.86, z], [0.34, 0.38, 0.34], null, 'luz'); P.add(GEO.cono, '#22483f', [x + d, 4.12, z], [0.36, 0.2, 0.36]); });
 }
-export function banca(P, x, z) { P.caja('#a8683a', [x, 0.5, z], [0.5, 0.07, 1.7]); P.caja('#a8683a', [x - 0.27, 0.85, z], [0.07, 0.45, 1.7], [0, 0, 0.15]); [-0.7, 0.7].forEach(d => P.caja('#2b3a44', [x, 0.25, z + d], [0.42, 0.5, 0.08])); }
+export function banca(P, x, z) { if (BARRIO.size) { P.modelo('banca', [x, 0, z]); return; } P.caja('#a8683a', [x, 0.5, z], [0.5, 0.07, 1.7]); P.caja('#a8683a', [x - 0.27, 0.85, z], [0.07, 0.45, 1.7], [0, 0, 0.15]); [-0.7, 0.7].forEach(d => P.caja('#2b3a44', [x, 0.25, z + d], [0.42, 0.5, 0.08])); }
 export function maceta(P, x, z, r) {
+  if (BARRIO.size) { P.modelo('maceta', [x, 0, z], 0.95 + r() * 0.15, r() * 6.28, { ropa: ['#ff5c8a', '#ffd23f', '#ff8a3d', '#ffffff'][Math.floor(r() * 4)] }); return; }
   P.add(GEO.cil, '#c65f3c', [x, 0.3, z], [0.7, 0.6, 0.7], null, 'mate', 0.35);
   for (let k = 0; k < 6; k++) P.add(GEO.esfB, k % 2 ? '#4c9a42' : '#66b150', [x + (r() - 0.5) * 0.5, 0.72 + r() * 0.3, z + (r() - 0.5) * 0.5], 0.42);
   const c = ['#ff5c8a', '#ffd23f', '#ff8a3d'][Math.floor(r() * 3)]; for (let k = 0; k < 7; k++) P.add(GEO.esfB, c, [x + (r() - 0.5) * 0.7, 0.95 + r() * 0.25, z + (r() - 0.5) * 0.7], 0.13);
@@ -143,6 +158,16 @@ export function cargarGLB(nombre) {
       for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); } return geo; };
     const por = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const [g, mat] = o.name.split('__'); ((por[g] ||= {})[mat] ||= []).push(rgb(o.geometry)); });
     listo(por); }, undefined, () => listo(null)));
+}
+/* Barrio (modelos/barrio.py): llena BARRIO; devuelve false si no carga */
+export async function cargarBarrio() {
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('codigo')) return false;   /* prueba del respaldo */
+  const por = await cargarGLB('barrio.glb'); if (!por) return false;
+  /* viene comprimido e indexado: posición, normal y color pasan a tres números sueltos por vértice, como las piezas en código */
+  const suelta = geo => { const g = new THREE.BufferGeometry(), ix = geo.index, n = ix ? ix.count : geo.attributes.position.count;
+    for (const k of ['position', 'normal', 'color']) { const a = geo.attributes[k], v = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = ix ? ix.getX(i) : i; v[i * 3] = a.getX(j); v[i * 3 + 1] = a.getY(j); v[i * 3 + 2] = a.getZ(j); } g.setAttribute(k, new THREE.BufferAttribute(v, 3)); } return g; };
+  try { const l = Object.entries(por).map(([g, m]) => [g, Object.entries(m).flatMap(([mat, gs]) => gs.map(x => ({ mat, geo: suelta(x) })))]); l.forEach(([g, v]) => BARRIO.set(g, v)); return true; }
+  catch (e) { console.warn('Barrio:', e.message); return false; }
 }
 /* Mallas de un grupo, una por material (menos llamadas de dibujo); extra: materiales propios del modelo */
 export function mallas(porMat, extra = {}) {

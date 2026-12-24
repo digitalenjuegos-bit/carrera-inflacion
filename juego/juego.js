@@ -45,7 +45,7 @@ function cuadro(ahora) {
 let llegadaT = 0, confeti = 0;
 function trotar(dt) {
   const c = corredor, meta = fase === 'llegada';
-  if (meta) { llegadaT += dt; confeti -= dt; if (llegadaT > 0.6 && llegadaT < 3.4 && confeti <= 0) { confeti = 0.18; E3.chispas(c.x + (Math.random() - 0.5) * 3, 2.6 + Math.random(), -1.5 - Math.random() * 2, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a', '#ffffff'][Math.floor(Math.random() * 5)], 9, 1.1); } }
+  if (meta) { llegadaT += dt; confeti -= dt; if (llegadaT > 0.6 && llegadaT < 3.4 && confeti <= 0) { confeti = 0.18; E3.chispas(c.x + (Math.random() - 0.5) * 3, 2.6 + Math.random(), -1.5 - Math.random() * 2, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a', '#ffffff'][Math.floor(Math.random() * 5)], 9, 1.1); E3.movi.festejo(c.x + (E3.movi.fx.azar() - 0.5) * 3, 2.4 + E3.movi.fx.azar(), -1.5, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a'][Math.floor(E3.movi.fx.azar() * 4)]); } }
   const objetivo = meta ? (llegadaT > 1.1 ? 0 : 6) : 3.4;
   c.vel += (objetivo - c.vel) * Math.min(1, dt * (meta ? 2.6 : 1.8)); if (c.vel < 0.05 && objetivo === 0) c.vel = 0;
   c.dist += c.vel * dt; recorrido += c.vel * dt; if (st) st.metros += c.vel * dt;

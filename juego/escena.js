@@ -1,6 +1,7 @@
 /* Escena 3D: malecón al atardecer, corredor, obstáculos, monedas y la ola de la inflación.
    Solo dibuja; las reglas están en motor.js. El corredor se queda en z = 0 y el mundo avanza hacia la cámara. */
 import * as THREE from 'three';
+import { crearMovimiento } from './movimiento.js';
 import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePeaton } from './motor.js';
 import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, cargarObstaculos, cargarBarrio, cargarMonstruo, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
@@ -122,6 +123,7 @@ export function crearEscena(canvas) {
 
   /* ══════════ Cuadro ══════════ */
   const D = new THREE.Object3D(), cam = { x: 0, y: 4.2, z: 7, s: 0, modo: 0 }, volando = [], rotos = []; let camaraLista = false;
+  const movi = crearMovimiento({ scene, renderer: R, camera });   /* efectos de movimiento: solo dibujan */
   function ajustar() { const w = innerWidth, h = innerHeight; R.setPixelRatio(escala); R.setSize(w, h, false); camera.aspect = w / h; camera.fov = camera.aspect < 1 ? Math.min(82, 2 * Math.atan(Math.tan(0.44) / camera.aspect) * 180 / Math.PI) : 58; camera.updateProjectionMatrix(); }
   addEventListener('resize', ajustar); ajustar();
 
@@ -170,7 +172,7 @@ export function crearEscena(canvas) {
     /* Monedas (las tomadas vuelan al corredor) */
     let n = 0; const pon = (x, y, z, e = 1) => { if (n >= MAXM) return; D.position.set(x, y, z); D.rotation.set(Math.PI / 2, 0, t * 3.2 + z * 0.25); D.scale.setScalar(e); D.updateMatrix(); monedas.setMatrixAt(n++, D.matrix); };
     if (nivel) { for (const m of nivel.mon) { const r = m.d - dl; if (m.toma && !m.vis) { m.vis = true; volando.push({ x: (m.carril - 1) * CARRIL, y: m.y, z: -r, t: 0 }); } else if (!m.toma && r < 120 && r > -8) pon((m.carril - 1) * CARRIL, m.y, -r); } }
-    for (let i = volando.length - 1; i >= 0; i--) { const m = volando[i]; m.t += dt * 6; if (m.t >= 1) { volando.splice(i, 1); chispas(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2, '#ffd84a', 3, 0.6); continue; } const u = m.t * m.t * (3 - 2 * m.t); if (v.iman) cor.mano(_mano); else _mano.set(c.x, c.y + 1.2, -0.2); m.ax = _mano.x; m.ay = _mano.y; m.az = _mano.z; pon(m.x + (_mano.x - m.x) * u, m.y + (_mano.y - m.y) * u + Math.sin(u * Math.PI) * 0.6, m.z + (_mano.z - m.z) * u, 1 - u * 0.5); }
+    for (let i = volando.length - 1; i >= 0; i--) { const m = volando[i]; m.t += dt * 6; if (m.t >= 1) { volando.splice(i, 1); movi.moneda(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2); chispas(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2, '#ffd84a', 3, 0.6); continue; } const u = m.t * m.t * (3 - 2 * m.t); if (v.iman) cor.mano(_mano); else _mano.set(c.x, c.y + 1.2, -0.2); m.ax = _mano.x; m.ay = _mano.y; m.az = _mano.z; pon(m.x + (_mano.x - m.x) * u, m.y + (_mano.y - m.y) * u + Math.sin(u * Math.PI) * 0.6, m.z + (_mano.z - m.z) * u, 1 - u * 0.5); }
     monedas.count = n; monedas.instanceMatrix.needsUpdate = true;
     poderes.subsidio.visible = poderes.tasa.visible = false;
     if (nivel) for (const p of nivel.pod) { const r = p.d - dl; if (p.fin || r > 110 || r < -6) continue; const g = poderes[p.tipo]; g.visible = true; g.position.set((p.carril - 1) * CARRIL, 1.15 + Math.sin(t * 3) * 0.12, -r); g.rotation.y = Math.sin(t * 1.8) * 0.6; }
@@ -225,7 +227,7 @@ export function crearEscena(canvas) {
     else { const f = v.llegada ? Math.min(1, dt * 9) : v.estacion || v.quieto ? k * 0.4 : null;
       for (const [a, b] of [['x', cx], ['y', cy], ['z', cz], ['mx', mx], ['my', my], ['mz', mz]]) cam[a] += (b - cam[a]) * (f ?? (a === 'y' || a === 'my' ? k * 0.8 : Math.min(1, k * 1.4))); }
     const s = (v.sacudir || 0) * 0.35; camera.position.set(cam.x + Math.sin(t * 61) * s, cam.y + Math.sin(t * 47) * s, cam.z); camera.lookAt(cam.mx, cam.my, cam.mz); relleno.position.set(camera.position.x, camera.position.y + 2, camera.position.z); relleno.target.position.set(c.x, 1, 0);   /* el relleno sale de la cámara: el corredor se lee de frente y de espalda */
-    R.render(scene, camera);
+    movi.cuadro(v, dt); movi.dibujar(() => R.render(scene, camera));
   }
   /* Compañeros de la sala: siluetas translúcidas (formas compartidas, sin sombra) con su nombre encima */
   const FANT = [], gCuerpo = new THREE.CapsuleGeometry(0.27, 0.5, 4, 10), gCabeza = new THREE.SphereGeometry(0.27, 14, 10), gPierna = new THREE.CapsuleGeometry(0.1, 0.42, 3, 6);
@@ -268,5 +270,5 @@ export function crearEscena(canvas) {
     try { localStorage.setItem(LS + 'calidad', String(nivelG)); } catch (e) {} ajustar(); return true; }
   while (nivelG < inicial && aliviar());
   ponerZona(0);
-  return { ponerZona, zona: () => zonaActual, dibujar, chispas, limpiar, aliviar, info: () => ({ llamadas: R.info.render.calls, triangulos: R.info.render.triangles, nivelG, escala, gpu }), compilar: () => R.compile(scene, camera) };
+  return { movi, ponerZona, zona: () => zonaActual, dibujar, chispas, limpiar, aliviar, info: () => ({ llamadas: R.info.render.calls, triangulos: R.info.render.triangles, nivelG, escala, gpu }), compilar: () => R.compile(scene, camera) };
 }

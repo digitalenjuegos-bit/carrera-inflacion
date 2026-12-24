@@ -14,6 +14,7 @@ import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-h
 import * as M from './motor.js';
 import { crearEscena } from './escena.js';
 import { ZONAS, zonaDe } from './zonas.js';
+import { crearCelebracion } from './celebrar.js';
 import { sonar, musica, alternarMudo, estaMudo, trueno, viento, lluvia } from './sonido.js';
 
 const $ = id => document.getElementById(id);
@@ -38,13 +39,13 @@ function cuadro(ahora) {
     sacudir = Math.max(0, sacudir - dt * 2);
   }
   clima(parado ? 0 : dt);
-  E3.dibujar({ lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: fase === 'llegada' && llegadaT > 1.1, iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  E3.dibujar({ lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: (fase === 'llegada' && llegadaT > 1.1) || (fase === 'estacion' && celebraT > 0), iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
   if (fase === 'corre') { hud(); medir(dt); }
 }
 /* En la estación el corredor no se detiene: trota despacio mientras se responde. En la meta frena y celebra. */
 let llegadaT = 0, confeti = 0;
 function trotar(dt) {
-  const c = corredor, meta = fase === 'llegada';
+  const c = corredor, meta = fase === 'llegada'; celebraT = Math.max(0, celebraT - dt);
   if (meta) { llegadaT += dt; confeti -= dt; if (llegadaT > 0.6 && llegadaT < 3.4 && confeti <= 0) { confeti = 0.18; E3.chispas(c.x + (Math.random() - 0.5) * 3, 2.6 + Math.random(), -1.5 - Math.random() * 2, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a', '#ffffff'][Math.floor(Math.random() * 5)], 9, 1.1); E3.movi.festejo(c.x + (E3.movi.fx.azar() - 0.5) * 3, 2.4 + E3.movi.fx.azar(), -1.5, ['#ffd23f', '#ff5c8a', '#3fb6c8', '#7bc65a'][Math.floor(E3.movi.fx.azar() * 4)]); } }
   const objetivo = meta ? (llegadaT > 1.1 ? 0 : 6) : 3.4;
   c.vel += (objetivo - c.vel) * Math.min(1, dt * (meta ? 2.6 : 1.8)); if (c.vel < 0.05 && objetivo === 0) c.vel = 0;
@@ -230,14 +231,16 @@ function abrirEstacion() {
   setTimeout(() => { if (fase !== 'estacion') return; $('ciCard').replaceChildren(...hijos); $('ciCapa').classList.add('lado'); $('ciCapa').hidden = false; $('ciCard').scrollTop = 0;
     bs.forEach(b => { b.disabled = true; }); setTimeout(() => bs.forEach(b => { if (!respondidas.has(p.pos)) b.disabled = false; }), 1000); }, 700);   /* un segundo para leer: un toque o tecla perdida no responde */
 }
+const celebra = crearCelebracion({ figura: () => innerWidth < 900 ? './juego/podio/nino.webp' : null }); let celebraT = 0;   /* solo visual: celebra el propio corredor; en celular, donde lo tapa la tarjeta, asoma su figura */
 function responder(p, i, bs) {
   if (respondidas.has(p.pos)) return;
   const r = vel.contar(() => sesion.responder(p.pos, i)); respondidas.add(p.pos);
   M.premiar(st.ec, r.ok); st.liq = null; st.bono = 0; st.fase = 'corre'; ec = structuredClone(st.ec); guardar(); hud(); (r.ok ? sonar.acierto : sonar.fallo)();
   bs.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
+  if (r.ok) { const n = Math.min(5, celebra.acertar(bs[i], $('ciCard'))), F = E3.movi.fx, x = corredor.x; celebraT = 1.5 + n * 0.15; F.onda(x, 0.08, 0, '#ffd23f', { radio: 1.6 + n * 0.5, vida: 0.7 }); for (let k = 0; k < n; k++) setTimeout(() => { if (fase === 'estacion') E3.movi.festejo(x + (F.azar() - 0.5) * 2.4, 1.6 + F.azar() * 1.4, -0.6, ['#ffd23f', '#7ee36b', '#3fd0c9', '#ff5c8a'][k % 4]); }, 120 + k * 170); } else celebra.fallar(bs[i], bs[r.correctaIdx]);
   const card = $('ciCard'); card.append(el('p', 'ci-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? 'Correcto. Los precios bajan 4 puntos y tus monedas valen doble por 8 segundos.' : `La respuesta correcta es la ${'ABCD'[r.correctaIdx]}. Los precios suben 4 puntos.`));
   if (r.explicacion) card.append(el('p', 'ci-exp', r.explicacion.replace(/\*\*/g, '')));
-  const b = el('button', 'ev-btn verde grande', respondidas.size >= N ? 'Correr a la meta' : 'Seguir corriendo'); b.type = 'button'; b.onclick = () => { b.disabled = true; correr(); }; card.append(b); b.focus({ preventScroll: true }); card.scrollTop = card.scrollHeight;
+  const b = el('button', 'ev-btn verde grande', respondidas.size >= N ? 'Correr a la meta' : 'Seguir corriendo'); b.type = 'button'; b.onclick = () => { b.disabled = true; celebra.limpiar(); correr(); }; card.append(b); b.focus({ preventScroll: true }); card.scrollTop = card.scrollHeight;
 }
 let finalizando = false;
 async function finalizar(directo = false) {

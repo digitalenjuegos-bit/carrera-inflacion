@@ -39,7 +39,7 @@ function cuadro(ahora) {
     sacudir = Math.max(0, sacudir - dt * 2);
   }
   clima(parado ? 0 : dt);
-  E3.dibujar({ lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: (fase === 'llegada' && llegadaT > 1.1) || (fase === 'estacion' && celebraT > 0), iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  E3.dibujar({ hora: (tramoN + (nivel ? Math.min(1, corredor.dist / nivel.largo) : 0)) * 4 / (N + 1), lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: (fase === 'llegada' && llegadaT > 1.1) || (fase === 'estacion' && celebraT > 0), iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
   if (fase === 'corre') { hud(); medir(dt); }
 }
 /* En la estación el corredor no se detiene: trota despacio mientras se responde. En la meta frena y celebra. */

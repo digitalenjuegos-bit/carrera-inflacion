@@ -6,6 +6,7 @@ import { CARRIL, MOV, RAMPA, relativo, xObs, pisoPrecios, avanceCruce, avancePea
 import { Pieza, GEO, curva, curvar, lienzo, letrero, cartel, redonda, crearObstaculos, cargarPeaton, cargarObstaculos, cargarBarrio, cargarMonstruo, brilloLuz } from './piezas.js';
 import { ZONAS, TRAMO, pintarCielo, ACERAS, cuadra, fondo as crearFondo } from './zonas.js';
 import { crearCorredor, contorno } from './corredor.js';
+import { guirnaldas, crearTarde } from './luces.js';
 import { LS } from '../base/config.js';
 
 const NT = 5;
@@ -57,7 +58,7 @@ export function crearEscena(canvas) {
   const fondo = new THREE.Group(); scene.add(fondo); let rueda = null, cuadras = [], zonaActual = -1;
   const pm = new THREE.PMREMGenerator(R), acerasZ = {};
   const tirar = o => o.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (m.material.userData.propio) m.material.dispose(); } });
-  const armarCuadras = z => { cuadras.forEach(g => { scene.remove(g); tirar(g); }); cuadras = Array.from({ length: NT }, (_, i) => { const g = cuadra(z, i); scene.add(g); return g; }); };
+  const armarCuadras = z => { cuadras.forEach(g => { scene.remove(g); tirar(g); }); cuadras = Array.from({ length: NT }, (_, i) => { const g = cuadra(z, i), l = guirnaldas(z); if (l) g.add(l); scene.add(g); return g; }); };
   cargarBarrio().then(ok => { if (ok && zonaActual >= 0) armarCuadras(zonaActual); });   /* gente, palmas y puestos de Blender */
   function ponerZona(z) {
     if (z === zonaActual) return; zonaActual = z; const Z = ZONAS[z];
@@ -124,6 +125,7 @@ export function crearEscena(canvas) {
   /* ══════════ Cuadro ══════════ */
   const D = new THREE.Object3D(), cam = { x: 0, y: 4.2, z: 7, s: 0, modo: 0 }, volando = [], rotos = []; let camaraLista = false;
   const movi = crearMovimiento({ scene, renderer: R, camera });   /* efectos de movimiento: solo dibujan */
+  const tarde = crearTarde({ luzBase, hemi, sol, brilloLuz, fx: movi.fx });   /* la luz cambia de a poco dentro de cada zona */
   function ajustar() { const w = innerWidth, h = innerHeight; R.setPixelRatio(escala); R.setSize(w, h, false); camera.aspect = w / h; camera.fov = camera.aspect < 1 ? Math.min(82, 2 * Math.atan(Math.tan(0.44) / camera.aspect) * 180 / Math.PI) : 58; camera.updateProjectionMatrix(); }
   addEventListener('resize', ajustar); ajustar();
 
@@ -194,7 +196,8 @@ export function crearEscena(canvas) {
 
     /* Tormenta: menos luz, niebla gris, calle brillante de mojada y lluvia (en equipos lentos, menos gotas) */
     const kL = v.lluvia || 0, fl = v.flash || 0, vi = v.viento || 0;
-    if (kL > 0.001 || fl > 0.001 || tormentaK > 0.001) {
+    if (!v.portada && v.hora != null && zonaActual >= 0) expBase = tarde.mover(dt, zonaActual, v.hora, nivelG);
+    {
       hemi.intensity = luzBase.hemi * (1 - 0.5 * kL) + fl * 1.6; sol.intensity = luzBase.sol * (1 - 0.78 * kL) + fl * 2.2; R.toneMappingExposure = expBase * (1 - 0.22 * kL) + fl * 0.4;
       scene.fog.color.copy(luzBase.niebla).lerp(GRIS, 0.62 * kL); if (nivelG < 4) { scene.fog.near = luzBase.near * (1 - 0.35 * kL); scene.fog.far = luzBase.far * (1 - 0.3 * kL); }
       calle.roughness = 0.78 - 0.42 * kL; calle.metalness = 0.28 * kL;

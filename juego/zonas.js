@@ -143,13 +143,34 @@ function penas(P, i, r, extra) {
 
 /* ══════════ La Bahía: calle comercial con lonas, puestos, letreros y gente ══════════ */
 const CEMENTO = ['#e8d9c4', '#cfd9e0', '#f0c9a8', '#d7e3cf', '#e6c6cf', '#f2e2a8', '#c9d3ea'];
+/* Vitrina iluminada que sobresale de la fachada, con mercadería según el letrero y puerta a un lado (f = plano de la fachada) */
+const VENDE = ['ropa', 'zapato', 'tela', 'caja', 'juguete', 'frasco', 'bolso', 'frasco', 'reloj', 'zapato', 'ropa', 'caja', 'gorra', 'bolso', 'frasco', 'caja'];
+function vitrina(P, f, z, w, letrero, k) {
+  const tipo = VENDE[letrero], lado = k % 2 ? 1 : -1, pz = 1.25, a = w - pz - 0.15, c = z - lado * (pz + 0.15) / 2, dz = z + lado * (w - pz) / 2, x = f - 0.3, col = q => ROPA[(k * 2 + q) % 8], marco = '#4a3b36';
+  P.caja('#c08a52', [f - 0.02, 1.6, c], [0.04, 2.2, a], null, 'luz'); P.caja('#ffe6b4', [f - 0.3, 2.68, c], [0.4, 0.05, a * 0.92], null, 'luz');
+  P.caja('#6b5548', [f - 0.28, 0.36, c], [0.56, 0.44, a]); P.caja(marco, [f - 0.3, 2.8, z], [0.6, 0.16, w]);
+  for (const s of [-1, 1]) P.caja(marco, [f - 0.3, 1.55, c + s * a / 2], [0.6, 2.5, 0.1]);
+  P.caja(marco, [f - 0.06, 1.45, dz], [0.1, 2.6, pz]); P.caja('#b9824e', [f - 0.12, 1.55, dz], [0.04, 2.1, pz * 0.74], null, 'luz'); P.caja('#e9c271', [f - 0.17, 1.35, dz - lado * pz * 0.28], [0.05, 0.4, 0.05], null, 'brillo');
+  const fila = (n, y, fn) => { for (let q = 0; q < n; q++) fn(q, y, c - a / 2 + a * (q + 0.5) / n); };
+  if (tipo === 'ropa') fila(Math.max(3, Math.round(a / 1.2)), 0.58, (q, y, zz) => { P.add(GEO.cil6, '#8a8f96', [x, y + 0.3, zz], [0.06, 0.6, 0.06]); if (q % 2) P.add(GEO.cono, col(q), [x, y + 0.72, zz], [0.5, 0.8, 0.62]); else P.caja(col(q + 3), [x, y + 0.55, zz], [0.2, 0.6, 0.4]); P.caja(col(q), [x, y + 1.15, zz], [0.26, 0.56, 0.5]); for (const s of [-1, 1]) P.caja(col(q), [x, y + 1.18, zz + s * 0.31], [0.18, 0.44, 0.14], [s * 0.25, 0, 0]); P.add(GEO.esfB, '#e8dccb', [x, y + 1.6, zz], [0.22, 0.28, 0.22]); });
+  else if (tipo === 'tela') fila(Math.round(a / 0.42), 0.58, (q, y, zz) => P.add(GEO.cil, col(q), [x + 0.05, y + 0.75 + (q % 3) * 0.12, zz], [0.32, 1.5 + (q % 3) * 0.24, 0.32]));
+  else {
+    P.caja('#8a6248', [f - 0.22, 1.6, c], [0.4, 0.06, a * 0.96]);
+    for (const [y, s] of [[0.58, 0], [1.63, 5]]) fila(Math.round(a / 0.72), y, (q0, yy, zz) => { const q = q0 + s, C = col(q), X = x + (s ? 0.06 : 0);
+      if (tipo === 'zapato') for (const d of [-0.13, 0.13]) { P.caja(C, [X, yy + 0.13, zz + d], [0.42, 0.14, 0.17]); P.caja(C, [X + 0.12, yy + 0.27, zz + d], [0.18, 0.18, 0.16]); P.caja('#f7f3e8', [X, yy + 0.04, zz + d], [0.44, 0.06, 0.18]); }
+      else if (tipo === 'juguete') { if (q % 3 === 0) P.add(GEO.esfB, C, [X, yy + 0.27, zz], 0.54); else if (q % 3 === 1) for (let h = 0; h < 3; h++) P.caja(col(q + h), [X, yy + 0.13 + h * 0.24, zz], 0.24); else { P.add(GEO.esfB, C, [X, yy + 0.22, zz], 0.42); P.add(GEO.esfB, C, [X, yy + 0.54, zz], 0.32); for (const d of [-1, 1]) P.add(GEO.esfB, C, [X, yy + 0.69, zz + d * 0.12], 0.13); } }
+      else if (tipo === 'frasco') { P.add(GEO.cil6, C, [X, yy + 0.22, zz - 0.1], [0.26, 0.44, 0.26], null, 'brillo'); P.add(GEO.cil6, '#e9c271', [X, yy + 0.5, zz - 0.1], [0.12, 0.14, 0.12]); P.caja(col(q + 2), [X, yy + 0.17, zz + 0.17], [0.22, 0.34, 0.2], null, 'brillo'); }
+      else if (tipo === 'bolso') { P.caja(C, [X, yy + 0.24, zz], [0.26, 0.46, 0.46]); P.caja(col(q + 3), [X - 0.14, yy + 0.17, zz], [0.06, 0.2, 0.32]); P.add(GEO.toro, C, [X, yy + 0.5, zz], [0.26, 0.26, 0.26], [0, Math.PI / 2, 0]); }
+      else if (tipo === 'reloj') { P.add(GEO.cil, C, [X + 0.1, yy + 0.4, zz], [0.54, 0.1, 0.54], [0, 0, Math.PI / 2]); P.add(GEO.cil, '#fff6e0', [X + 0.04, yy + 0.4, zz], [0.42, 0.04, 0.42], [0, 0, Math.PI / 2], 'luz'); P.caja('#27303a', [X, yy + 0.47, zz], [0.02, 0.16, 0.035]); P.caja('#27303a', [X, yy + 0.4, zz + 0.05], [0.02, 0.035, 0.13]); }
+      else if (tipo === 'gorra') { P.add(GEO.esf, C, [X, yy + 0.2, zz], [0.42, 0.4, 0.42]); P.caja(C, [X - 0.24, yy + 0.17, zz], [0.28, 0.05, 0.34]); }
+      else { P.caja(C, [X, yy + 0.2 + (q % 2) * 0.06, zz], [0.3, 0.4 + (q % 2) * 0.12, 0.44]); P.caja('#f7f3e8', [X - 0.16, yy + 0.22, zz], [0.02, 0.16, 0.26]); } });
+  }
+}
 function edificio(P, L, x, z, w, r, k, marco) {
   const pisos = 3 + Math.floor(r() * 3), h = 3.6 + pisos * 2.8, c = CEMENTO[k % CEMENTO.length], f = x - 0.02;
   P.caja(c, [x + 3, h / 2, z], [6, h, w - 0.08], null, 'mate', 0.3); P.caja('#8f8a84', [x + 2.9, h + 0.15, z], [6.2, 0.3, w]);
-  /* local abierto: interior iluminado, cortina metálica a medio subir */
-  P.caja('#3a2f2a', [f + 0.4, 1.6, z], [0.8, 3, w * 0.86]); P.caja('#ffd9a0', [f + 0.75, 1.8, z], [0.05, 2.6, w * 0.8], null, 'luz');
-  for (let q = 0; q < 9; q++) P.caja('#b9bec4', [f - 0.03, 3.2 - q * 0.07, z], [0.06, 0.06, w * 0.86], null, 'brillo');
-  for (let q = 0; q < 4; q++) P.caja(ROPA[(k + q) % ROPA.length], [f + 0.6, 0.9 + (q % 2) * 0.9, z - w * 0.3 + q * w * 0.2], [0.5, 0.7, w * 0.16]);
+  vitrina(P, f, z, w * 0.86, (k * 5 + 3) % 16, k);
+  for (let q = 0; q < 5; q++) P.caja('#b9bec4', [f - 0.03, 3.28 - q * 0.07, z], [0.06, 0.06, w * 0.86], null, 'brillo');
   L.add((k * 5 + 3) % 16, [f - 0.08, 3.85, z], Math.min(w * 0.85, 6.2), 0.85, marco); P.caja('#2b2b2b', [f - 0.04, 3.85, z], [0.06, 0.95, Math.min(w * 0.85, 6.2) + 0.12]);
   for (let p = 0; p < pisos; p++) { const y = 5.6 + p * 2.8; P.caja('#3d5466', [f - 0.01, y, z], [0.05, 1.3, w * 0.8], null, 'brillo'); for (let q = 0; q < 4; q++) if (r() < 0.45) P.caja('#ffd58a', [f - 0.03, y, z - w * 0.3 + q * w * 0.2], [0.04, 1.1, w * 0.16], null, 'luz');
     if (r() < 0.5) { P.caja('#e8eaec', [f - 0.35, y - 0.7, z + w * 0.3], [0.7, 0.55, 0.8]); P.add(GEO.cil, '#8a9096', [f - 0.71, y - 0.7, z + w * 0.3], [0.4, 0.02, 0.4], [0, 0, Math.PI / 2]); } }

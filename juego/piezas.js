@@ -125,8 +125,9 @@ export function casa(P, x, z, w, r, k, luces = 0.35) {
   P.caja('#b4553a', [x + 1.5, h + 0.75, z], [3.6, 0.16, w + 0.1], [0, 0, 0.32]); for (let i = 0; i < Math.floor(w / 0.5); i++) P.add(GEO.cil6, i % 2 ? '#c2613f' : '#a94c34', [x + 1.5, h + 0.84, z - w / 2 + 0.25 + i * 0.5], [0.22, 3.6, 0.3], [0, 0, 0.32 + Math.PI / 2]);
   /* planta baja: local con toldo rayado, vitrina y puerta */
   const lz = z + (r() < 0.5 ? -1 : 1) * w * 0.2, pz = 2 * z - lz;
-  P.caja(borde, [f, 1.5, lz], [0.1, 2.3, w * 0.5]); P.caja('#27414f', [f - 0.05, 1.5, lz], [0.06, 2, w * 0.45], null, 'brillo');
-  P.caja('#ffd58a', [f - 0.07, 1.9, lz], [0.04, 0.7, w * 0.4], null, 'luz');
+  P.caja(borde, [f, 1.5, lz], [0.1, 2.3, w * 0.5]); P.caja('#c08a52', [f - 0.05, 1.5, lz], [0.06, 2, w * 0.45], null, 'luz');
+  /* tienda abierta: dos repisas con frascos y latas */
+  for (const y of [1.3, 1.95]) { P.caja('#7a5236', [f - 0.16, y, lz], [0.22, 0.06, w * 0.44]); const n = Math.floor(w * 0.44 / 0.34); for (let q = 0; q < n; q++) P.add(GEO.cil6, ['#e4513f', '#2f9e6e', '#f2b632', '#2f7de1', '#f7f3e8'][(q * 3 + (y > 1.5 ? 1 : 0) + n) % 5], [f - 0.17, y + 0.2 + (q % 3) * 0.03, lz - w * 0.22 + 0.17 + q * 0.34], [0.19, 0.32 + (q % 3) * 0.06, 0.21]); }
   P.caja(borde, [f, 1.35, pz], [0.1, 2.7, 1.5]); P.caja(madera, [f - 0.06, 1.28, pz], [0.1, 2.5, 1.2]); P.add(GEO.esfB, '#e8c15a', [f - 0.14, 1.2, pz + 0.42], 0.1, null, 'brillo');
   const tol = ['#e4513f', '#2f7de1', '#2f9e6e', '#f2a62b'][Math.floor(r() * 4)], nt = 8, tw = w * 0.56 / nt;
   for (let i = 0; i < nt; i++) { const tz = lz - w * 0.28 + tw * (i + 0.5); P.caja(i % 2 ? '#fffaf0' : tol, [f - 0.62, 2.82, tz], [1.35, 0.06, tw], [0, 0, 0.36]); P.add(GEO.cil6, i % 2 ? '#fffaf0' : tol, [f - 1.25, 2.52, tz], [0.05, 0.3, tw], null); }

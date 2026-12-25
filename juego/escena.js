@@ -142,7 +142,7 @@ export function crearEscena(canvas) {
     const lado = v.portada ? 0 : ((c.carril - 1) * CARRIL - c.x) * 6; cor.raiz.position.set(c.x, c.y, 0); cor.animar(dt, { vel: c.vel || 12, enSuelo: c.enSuelo, vy: c.vy, agacha: c.agacha > 0, golpe: c.freno < 0.75 && c.inmune > 0, lado, quieto: v.quieto, iman: !!v.iman, festeja: !!v.festeja });
     if (v.iman) { cor.mano(_mano); if (Math.random() < dt * 14) chispas(_mano.x, _mano.y, _mano.z, Math.random() < 0.5 ? '#ff5c8a' : '#ffd84a', 1, 0.25); }
     aro.visible = c.tasa > 0 && !v.portada; if (aro.visible) { aro.position.set(c.x, 0.06, 0); aro.rotation.z = t * 1.5; aro.material.opacity = 0.35 + Math.sin(t * 6) * 0.15; }
-    cor.raiz.visible = !(c.inmune > 0 && Math.floor(t * 14) % 2 && !v.quieto); burbuja.visible = !!v.escudo && !v.llegada; burbuja.material.opacity = v.estacion ? 0.1 : 0.2; burbuja.position.set(c.x, c.y + 1, 0); burbuja.scale.setScalar(1 + Math.sin(t * 4) * 0.03);
+    cor.raiz.visible = !(c.inmune > 0 && (t * 7) % 1 < 0.28 && !v.quieto); burbuja.visible = !!v.escudo && !v.llegada; burbuja.material.opacity = v.estacion ? 0.1 : 0.2; burbuja.position.set(c.x, c.y + 1, 0); burbuja.scale.setScalar(1 + Math.sin(t * 4) * 0.03);
     if (!v.quieto && c.enSuelo && Math.random() < dt * 16) { const p = pv[ip]; parts.setColorAt(ip, _col.set('#d9c3a4')); parts.instanceColor.needsUpdate = true; ip = (ip + 1) % NP; Object.assign(p, { v: 0.4, x: c.x + (Math.random() - 0.5) * 0.4, y: c.y + 0.06, z: 0.3, vx: (Math.random() - 0.5), vy: 1 + Math.random(), vz: 5, g: 0.5 }); }
 
     /* Obstáculos visibles */
@@ -192,7 +192,7 @@ export function crearEscena(canvas) {
       const b0 = monstruo.getObjectByName('brazo0'), b1 = monstruo.getObjectByName('brazo1');
       b0.rotation.set(-0.15 + br * 0.3 - o * 0.25, -0.15 + br * 0.1, 0); b1.rotation.set(-0.15 - br * 0.3 - o * 0.25, 0.15 + br * 0.1, 0);
     } else for (let i = 0; i < NB; i++) { const u = (i % 16) / 15, f = Math.floor(i / 16), x = -3.6 + u * 7.2, a = Math.sin(t * 5 + i * 1.7); D.position.set(x, -0.05 + f * (0.26 + o * 0.2) + a * 0.12 + o * 0.75, zo + f * 0.45 + Math.sin(t * 3 + i) * 0.12); D.rotation.set(0, 0, 0); const e = 0.75 + 0.28 * Math.sin(i * 2.3) + a * 0.1; D.scale.set(e * (0.8 + o * 0.25), e * (0.6 + o * 0.5), e * 0.7); D.updateMatrix(); gota.setMatrixAt(i, D.matrix); } gota.instanceMatrix.needsUpdate = true;
-    etiq.forEach((g, i) => { const u = (t * 0.7 + i / 6) % 1; g.position.set(-3 + i * 1.2 + Math.sin(t * 2 + i) * 0.2, 0.4 + o * 0.6 + Math.sin(u * Math.PI) * (0.5 + o * 0.7), zo - 0.2 - u * 0.6); g.rotation.set(0, Math.sin(t * 2 + i) * 0.5, Math.sin(t * 3 + i * 2) * 0.4); });
+    etiq.forEach((g, i) => { const u = (t * 0.7 + i / 6) % 1; const ex = -3 + i * 1.2 + Math.sin(t * 2 + i) * 0.2, sep = ex - c.x; g.position.set(c.x + (sep < 0 ? Math.min(sep, -1.15) : Math.max(sep, 1.15)),   /* las etiquetas no tapan al corredor */ 0.4 + o * 0.6 + Math.sin(u * Math.PI) * (0.5 + o * 0.7), zo - 0.2 - u * 0.6); g.rotation.set(0, Math.sin(t * 2 + i) * 0.5, Math.sin(t * 3 + i * 2) * 0.4); });
 
     /* Tormenta: menos luz, niebla gris, calle brillante de mojada y lluvia (en equipos lentos, menos gotas) */
     const kL = v.lluvia || 0, fl = v.flash || 0, vi = v.viento || 0;
@@ -273,5 +273,5 @@ export function crearEscena(canvas) {
     try { localStorage.setItem(LS + 'calidad', String(nivelG)); } catch (e) {} ajustar(); return true; }
   while (nivelG < inicial && aliviar());
   ponerZona(0);
-  return { movi, ponerZona, zona: () => zonaActual, dibujar, chispas, limpiar, aliviar, info: () => ({ llamadas: R.info.render.calls, triangulos: R.info.render.triangles, nivelG, escala, gpu }), compilar: () => R.compile(scene, camera) };
+  return { corredorVisible: () => cor.raiz.visible, movi, ponerZona, zona: () => zonaActual, dibujar, chispas, limpiar, aliviar, info: () => ({ llamadas: R.info.render.calls, triangulos: R.info.render.triangles, nivelG, escala, gpu }), compilar: () => R.compile(scene, camera) };
 }

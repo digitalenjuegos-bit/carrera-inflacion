@@ -16,6 +16,7 @@ export const JUEGO = {
   maxPreguntas: 20,
   palabraJugador: 'corredor',
   palabraJugadores: 'corredores',
+  tareas: true,   /* tareas para la casa, con fecha de inicio y de fin (base/tareas.js) */
   sala: { unidad: ' 💰', orden: 'puntos', regla: 'Va primero quien tiene más ingreso real; llegar antes no da ventaja.',
     reloj: 'visible', adelanto: 6000, podio: { dir: 'juego/podio/', figuras: ['nino'] } },   /* sala en línea (base/sala.js): puntos = ingreso real; gana quien tenga más, no quien llegue antes */
   /* Desempate después de los aciertos ocultos: poder de compra al llegar, luego tiempo de respuesta y menos tropiezos */

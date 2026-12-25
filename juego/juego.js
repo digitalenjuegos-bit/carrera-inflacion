@@ -10,6 +10,7 @@ import { podioEnJuego } from '../base/podio.js';
 import { dormirOculto } from '../base/pulso.js';
 import { entrarSala, salidaComun, avisoCerrada } from '../base/sala.js';
 import { avisoTiempo } from '../base/candado.js';
+import { avisoPlazo } from '../base/tareas.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as M from './motor.js';
 import { crearEscena } from './escena.js';
@@ -184,7 +185,7 @@ st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoM
 const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
 vel = crearVelocidad({ sesion, st, guardar });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
-const sala = await entrarSala({ sesion, personaje: 'nino' });
+const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: 'nino' });
 let salidaSala = !!(sala && sala.salida) && st.fase === 'corre';
 $('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false;
 
@@ -238,7 +239,7 @@ function responder(p, i, bs) {
   M.premiar(st.ec, r.ok); st.liq = null; st.bono = 0; st.fase = 'corre'; ec = structuredClone(st.ec); guardar(); hud(); (r.ok ? sonar.acierto : sonar.fallo)();
   bs.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
   if (r.ok) { const n = Math.min(5, celebra.acertar(bs[i], $('ciCard'))), F = E3.movi.fx, x = corredor.x; celebraT = 1.5 + n * 0.15; F.onda(x, 0.08, 0, '#ffd23f', { radio: 1.6 + n * 0.5, vida: 0.7 }); for (let k = 0; k < n; k++) setTimeout(() => { if (fase === 'estacion') E3.movi.festejo(x + (F.azar() - 0.5) * 2.4, 1.6 + F.azar() * 1.4, -0.6, ['#ffd23f', '#7ee36b', '#3fd0c9', '#ff5c8a'][k % 4]); }, 120 + k * 170); } else celebra.fallar(bs[i], bs[r.correctaIdx]);
-  const card = $('ciCard'); card.append(el('p', 'ci-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? 'Correcto. Los precios bajan 4 puntos y tus monedas valen doble por 8 segundos.' : `La respuesta correcta es la ${'ABCD'[r.correctaIdx]}. Los precios suben 4 puntos.`));
+  const card = $('ciCard'); card.append(el('p', 'ci-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? 'Correcto. Los precios bajan 4 puntos y tus monedas valen doble por 8 segundos.' : `${r.oculta ? 'No era esa. Verás la correcta cuando se cierre la tarea.' : 'La respuesta correcta es la ' + 'ABCD'[r.correctaIdx] + '.'} Los precios suben 4 puntos.`));
   if (r.explicacion) card.append(el('p', 'ci-exp', r.explicacion.replace(/\*\*/g, '')));
   const b = el('button', 'ev-btn verde grande', respondidas.size >= N ? 'Correr a la meta' : 'Seguir corriendo'); b.type = 'button'; b.onclick = () => { b.disabled = true; celebra.limpiar(); correr(); }; card.append(b); b.focus({ preventScroll: true }); card.scrollTop = card.scrollHeight;
 }
@@ -294,7 +295,7 @@ function cerrarPartida(porHora) {
   if (respondidas.size >= N) { $('ciCapa').hidden = true; finalizar(true); return; }
   if (fase === 'estacion' && !respondidas.has(st.qPos)) vel.interrumpir();
   st.tiempoMs = tiempoMs; guardar(); fase = 'cerrada'; musica(false); lluvia(false); entradas = []; $('ciCapa').hidden = true;
-  if (porHora) avisoTiempo(respondidas.size, N); else { avisoCerrada(textoCerrada(respondidas.size, N)); sesion.esperarNota(); }
+  if (porHora && sesion.tarea) avisoPlazo(respondidas.size, N); else if (porHora) avisoTiempo(respondidas.size, N); else { avisoCerrada(textoCerrada(respondidas.size, N)); sesion.esperarNota(); }
 }
 sesion.alCerrarse(() => cerrarPartida(true));
 if (sala) {

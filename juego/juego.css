@@ -59,3 +59,6 @@ body.en-final #ciEscena { display: none; } #final { position: relative; z-index:
 /* Sala en línea: puesto en la sala, a la derecha bajo los botones */
 .sala-chip { left: auto; right: 14px; top: 70px; background: rgba(20,35,61,.78); color: #fff; } .sala-chip li.yo { color: #ffd23f; }
 @media (max-width: 640px) { .sala-chip { right: 10px; top: 118px; } }
+
+/* Portada en celular vertical: título arriba y menú abajo, con el niño a la vista en medio */
+@media (max-width: 640px) and (orientation: portrait) { .ci-portada { align-items: stretch; } .ci-panel { display: flex; flex-direction: column; } .ci-panel .ci-logo { margin-bottom: auto; padding-bottom: 18px; } .ci-panel .ci-como-b { align-self: flex-start; } }

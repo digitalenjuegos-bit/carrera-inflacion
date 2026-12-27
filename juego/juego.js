@@ -29,12 +29,19 @@ let tramoN = 0, sesion = null, N = 1, ritmo = 1, desafio = false, semilla = 0, s
 const PASO = 1 / 60;
 const otros = new Map(); let tablero = null;   /* sala en línea (ver más abajo) */
 
+/* Portada: el niño esquiva, salta y se agacha mientras el monstruo de la inflación casi lo alcanza (10 s que se repiten) */
+let portadaT = 0; const PORTADA_SALTOS = [[2.1, 0.8, 1.25], [7.4, 0.95, 1.7]], suaveP = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+function portadaCorre(dt) {
+  portadaT += dt; const c = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.5 : portadaT % 10, s = PORTADA_SALTOS.find(q => c >= q[0] && c < q[0] + q[1]), u = s ? (c - s[0]) / s[1] : 0;
+  corredor.vel = 11 + 5 * suaveP((c - 5.4) / 0.8) * (1 - suaveP((c - 8.6) / 0.8)); corredor.enSuelo = !s; corredor.y = s ? 4 * u * (1 - u) * s[2] : 0; corredor.vy = s ? 4 * (1 - 2 * u) * s[2] / s[1] : 0;
+  corredor.agacha = c > 4.1 && c < 4.75 ? 1 : 0; corredor.x = 0.45 * (suaveP((c - 1) / 0.5) - suaveP((c - 3.3) / 0.5) * 2 + suaveP((c - 6.2) / 0.6)); corredor.portada = c;
+}
 function cuadro(ahora) {
   requestAnimationFrame(cuadro);
   const dt = Math.min(0.1, (ahora - ultimo) / 1000); ultimo = ahora; if (!E3 || fase === 'fin') return;
   const parado = pausado || docente || mirando || document.hidden || fase === 'cerrada';
   if (!parado) {
-    if (fase === 'portada') { recorrido += 9 * dt; corredor.vel = 10; }
+    if (fase === 'portada') { recorrido += 10.5 * dt; portadaCorre(dt); }
     if (fase === 'corre') { acum += dt; while (acum >= PASO && fase === 'corre') { acum -= PASO; simular(); } }
     if (fase === 'estacion' || fase === 'llegada') trotar(dt);
     sacudir = Math.max(0, sacudir - dt * 2);

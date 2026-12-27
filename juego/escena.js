@@ -175,6 +175,7 @@ export function crearEscena(canvas) {
     let n = 0; const pon = (x, y, z, e = 1) => { if (n >= MAXM) return; D.position.set(x, y, z); D.rotation.set(Math.PI / 2, 0, t * 3.2 + z * 0.25); D.scale.setScalar(e); D.updateMatrix(); monedas.setMatrixAt(n++, D.matrix); };
     if (nivel) { for (const m of nivel.mon) { const r = m.d - dl; if (m.toma && !m.vis) { m.vis = true; volando.push({ x: (m.carril - 1) * CARRIL, y: m.y, z: -r, t: 0 }); } else if (!m.toma && r < 120 && r > -8) pon((m.carril - 1) * CARRIL, m.y, -r); } }
     for (let i = volando.length - 1; i >= 0; i--) { const m = volando[i]; m.t += dt * 6; if (m.t >= 1) { volando.splice(i, 1); movi.moneda(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2); chispas(m.ax ?? c.x, m.ay ?? c.y + 1.1, m.az ?? -0.2, '#ffd84a', 3, 0.6); continue; } const u = m.t * m.t * (3 - 2 * m.t); if (v.iman) cor.mano(_mano); else _mano.set(c.x, c.y + 1.2, -0.2); m.ax = _mano.x; m.ay = _mano.y; m.az = _mano.z; pon(m.x + (_mano.x - m.x) * u, m.y + (_mano.y - m.y) * u + Math.sin(u * Math.PI) * 0.6, m.z + (_mano.z - m.z) * u, 1 - u * 0.5); }
+    if (v.portada && c.portada != null) for (let i = 0; i < 12; i++) pon(-2.3, 0.7, -1 + (i * 1.9 + d) % 22.8, 0.75);   /* hilera de monedas a un lado: no tapa al niño */
     monedas.count = n; monedas.instanceMatrix.needsUpdate = true;
     poderes.subsidio.visible = poderes.tasa.visible = false;
     if (nivel) for (const p of nivel.pod) { const r = p.d - dl; if (p.fin || r > 110 || r < -6) continue; const g = poderes[p.tipo]; g.visible = true; g.position.set((p.carril - 1) * CARRIL, 1.15 + Math.sin(t * 3) * 0.12, -r); g.rotation.y = Math.sin(t * 1.8) * 0.6; }
@@ -182,8 +183,12 @@ export function crearEscena(canvas) {
     const re = nivel ? nivel.largo - dl + 2.5 : 999; estacion.visible = re < 170 && !v.esMeta && !v.portada; meta.visible = re < 170 && !!v.esMeta; estacion.position.z = meta.position.z = -re;
 
     /* Ola: de lejos apenas asoma; cerca, casi toca los talones */
-    const o = v.ola / 100; ola.visible = !v.portada && !v.estacion && !v.llegada && o > 0.02; const zo = 3.9 - o * 2.2;
-    if (monstruo) {   /* se asoma desde abajo; al acercarse crece, sube y estira las garras hacia los talones */
+    const o = v.ola / 100; ola.visible = v.portada || !v.estacion && !v.llegada && o > 0.02; const zo = 3.9 - o * 2.2;
+    if (monstruo && v.portada) {   /* en la portada persigue al niño de frente a la cámara y a ratos casi lo agarra */
+      const q = c.portada || 0, L = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, cerca = L((q - 4.6) / 1.1) * (1 - L((q - 7.5) / 0.6)), br = Math.sin(t * 6); monstruo.visible = true;
+      const vt = camera.aspect < 1; monstruo.position.set((vt ? 0 : -0.75) + Math.sin(t * 1.1) * 0.3, Math.abs(Math.sin(t * 4.6)) * 0.16 + 0.1, 4.4 - cerca * 1.5); const e = 1.45 + cerca * 0.1; monstruo.scale.set(e * (1 + Math.sin(t * 9) * 0.03), e * (1 - Math.sin(t * 9) * 0.05), e); monstruo.rotation.set(-0.08 - cerca * 0.12, Math.PI, Math.sin(t * 2.3) * 0.07);
+      const b0 = monstruo.getObjectByName('brazo0'), b1 = monstruo.getObjectByName('brazo1'); b0.rotation.set(-0.3 + br * 0.35 - cerca * 0.5, -0.15, 0); b1.rotation.set(-0.3 - br * 0.35 - cerca * 0.5, 0.15, 0);
+    } else if (monstruo) {   /* se asoma desde abajo; al acercarse crece, sube y estira las garras hacia los talones */
       /* Nunca tapa al corredor: los ojos quedan bajo la línea cámara → pies (y = 0,6·z, cámara en y 4,2, z 7); solo las puntas de la cresta asoman */
       monstruo.visible = true; const e = 0.62 + o * 0.12, br = Math.sin(t * 4.2), Z = 3.6 - o * 1.4;
       const Y = Math.min(0, 0.6 * (Z + 0.5 * e) - 2.25 * e) - 0.1 + Math.abs(Math.sin(t * 5)) * 0.06;
@@ -217,7 +222,7 @@ export function crearEscena(canvas) {
 
     /* Cámara */
     const vert = camera.aspect < 1, k = Math.min(1, dt * 7); let cx, cy, cz, mx, my, mz;
-    if (v.portada) { const a = 0.42 + Math.sin(t * 0.25) * 0.14; cx = vert ? 0.5 : 0.2 - a * 1.4; cy = 1.5; cz = vert ? -5.4 : -4.1; mx = vert ? 0.2 : 1.25; my = vert ? 0.1 : 1.25; mz = 1.5; }
+    if (v.portada) { const a = 0.42 + Math.sin(t * 0.25) * 0.14; cx = vert ? 0.5 : 0.2 - a * 1.4; cy = vert ? 2 : 1.7; cz = vert ? -7.6 : -4.5; mx = vert ? 0 : 1.25; my = vert ? -0.8 : 1.35; mz = 1.5; }
     else if (v.llegada) {   /* meta: la cámara gira hasta verlo de frente celebrando */
       const a = Math.min(1, v.llegadaT / 2.4), e = a * a * (3 - 2 * a), ang = e * (Math.PI - 0.55), Rr = mezclar(5.9, vert ? 5.2 : 4.6, e);
       cx = c.x + Math.sin(ang) * Rr * (vert ? 0.5 : 1); cz = Math.cos(ang) * Rr; cy = mezclar(3.75, 1.9, e); mx = c.x + (vert ? 0 : mezclar(0, -0.9, e)); my = mezclar(1.45, 1.15, e); mz = mezclar(-7.5, 0, e); }

@@ -62,3 +62,23 @@ body.en-final #ciEscena { display: none; } #final { position: relative; z-index:
 
 /* Portada en celular vertical: título arriba y menú abajo, con el niño a la vista en medio */
 @media (max-width: 640px) and (orientation: portrait) { .ci-portada { align-items: stretch; } .ci-panel { display: flex; flex-direction: column; } .ci-panel .ci-logo { margin-bottom: auto; padding-bottom: 18px; } .ci-panel .ci-como-b { align-self: flex-start; } }
+
+/* ── Portada: tarjeta y botones con relieve; en celular horizontal todo cabe en la pantalla ── */
+.ci-portada .ev-start { background: #fffaf0; border: 4px solid #7a2a12; border-radius: 20px; box-shadow: 0 7px 0 #4c1809, 0 20px 34px rgba(12,20,46,.35); }
+.ci-portada .ev-start .ev-sub { margin: 0; color: #7a2a12; font-weight: 800; font-size: 16px; text-align: center; }
+.ci-portada #ev-start { border-radius: 14px; padding: 15px; font-size: 20px; letter-spacing: 1px; background: #e2571e; box-shadow: 0 6px 0 #9c3408; position: relative; overflow: hidden; } .ci-portada #ev-start:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 #9c3408; } .ci-portada #ev-start:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 #9c3408; }
+.ci-portada #ev-start:not(:disabled)::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -30%; width: 18%; background: rgba(255,255,255,.45); transform: skewX(-20deg); animation: po-brillo 3.6s 1.2s infinite; } @keyframes po-brillo { 0% { left: -30%; } 28%, 100% { left: 130%; } }
+.ci-portada #ev-start:disabled { opacity: 1; background: #d9d3c4; color: #746d5e; box-shadow: 0 6px 0 #b9b19d; }
+.ci-portada .ev-start .ev-msg:not(:empty) { background: #ffefc9; border: 2px solid #f2b51c; color: #5a3b00; border-radius: 12px; font-weight: 600; }
+.ci-portada .ci-como-b { border: 3px solid #fff; border-radius: 14px; padding: 10px 22px; background: rgba(20,28,62,.78); color: #fff; font: 800 15px var(--ev-fuente); letter-spacing: .5px; } .ci-portada .ci-como-b::before { content: '?'; display: inline-grid; place-items: center; width: 21px; height: 21px; margin-right: 9px; border-radius: 50%; background: #ffd23c; color: #1b2540; font-weight: 900; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .ci-portada .ci-panel { width: 43vw; min-width: 0; margin: 0 0 0 3vw; padding: 6px 0; min-height: 100vh; gap: 6px; justify-content: center; align-items: center; box-sizing: border-box; }
+  .ci-logo { font-size: clamp(22px, 9.5vh, 38px); margin: 0; } .ci-nada { display: none; }
+  .ci-portada .ev-start { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: none; margin: 0; padding: 9px 13px; gap: 6px; border-width: 3px; } .ci-portada .ev-start > * { grid-column: 1 / -1; min-width: 0; } .ci-portada .ev-start > label { grid-column: auto; } .ci-portada #ev-courseWrap[hidden] ~ label { grid-column: 1 / -1; } .ci-portada .ev-start select { width: 100%; min-width: 0; }
+  .ci-portada #ev-start { padding: 8px; font-size: 16px; } .ci-portada .ci-como-b { padding: 5px 14px; font-size: 12px; margin: 0; } .ci-portada { padding: 0; } .ci-panel { gap: 6px; } .ci-logo { flex-direction: row; align-items: baseline; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .ci-portada #ev-start::after { animation: none !important; } }
+@media (max-height: 460px) and (orientation: landscape) { .ci-portada .ci-panel { display: flex; flex-direction: column; } }
+.ci-portada::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgba(70,20,8,.5), rgba(70,20,8,.18) 36%, transparent 58%); }
+@media (orientation: portrait) { .ci-portada::before { background: linear-gradient(0deg, rgba(70,20,8,.45), transparent 50%); } }
+@media (max-height: 460px) and (orientation: landscape) { .ci-logo { font-size: clamp(20px, 7.4vh, 30px); white-space: nowrap; } }
+@media (max-height: 460px) and (orientation: landscape) { .ci-logo { font-size: min(7.4vh, 3.3vw); } }

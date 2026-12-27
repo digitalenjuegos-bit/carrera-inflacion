@@ -16,7 +16,9 @@ import * as M from './motor.js';
 import { crearEscena } from './escena.js';
 import { ZONAS, zonaDe } from './zonas.js';
 import { crearCelebracion } from './celebrar.js';
-import { sonar, musica, alternarMudo, estaMudo, trueno, viento, lluvia } from './sonido.js';
+import { sonar, musica, alternarMudo, estaMudo, trueno, viento, lluvia, callarSi } from './sonido.js';
+import { oirSala, musicaSala, nivelSala, sonidoSala } from './musica.js';
+callarSi(() => !!musicaSala());
 
 const $ = id => document.getElementById(id);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -48,6 +50,7 @@ function cuadro(ahora) {
   }
   clima(parado ? 0 : dt);
   E3.dibujar({ hora: (tramoN + (nivel ? Math.min(1, corredor.dist / nivel.largo) : 0)) * 4 / (N + 1), lluvia: lluviaK, flash, viento: vientoK, companeros: companeros(ahora), dist: recorrido, c: corredor, nivel, portada: fase === 'portada', quieto: fase === 'cuenta' || (fase === 'llegada' && corredor.vel < 0.5), estacion: fase === 'estacion', llegada: fase === 'llegada', llegadaT, festeja: (fase === 'llegada' && llegadaT > 1.1) || (fase === 'estacion' && celebraT > 0), iman: fase === 'corre' && corredor.iman > 0, escudo: ec.escudo && fase !== 'portada', ola: corredor.ola, esMeta: respondidas.size >= N && !!sesion, sacudir }, parado ? 0 : dt, ahora / 1000);
+  nivelSala(pausado || docente ? 0 : fase === 'estacion' ? 0.5 : 1);
   if (fase === 'corre') { hud(); medir(dt); }
 }
 /* En la estación el corredor no se detiene: trota despacio mientras se responde. En la meta frena y celebra. */
@@ -192,6 +195,7 @@ st = Object.assign({ fase: 'corre', qPos: null, ec: M.economiaInicial(), tiempoM
 const guardar = () => { if (fase !== 'fin') sesion.guardarEstado(structuredClone(st)); };
 vel = crearVelocidad({ sesion, st, guardar });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
+if (!sesion.tarea) oirSala({ ada: sesion.examen.codigo, curso: sesion.estudiante.curso, prueba: sesion.prueba }).catch(() => {});   /* música de la sala: nunca frena la entrada */
 const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: 'nino' });
 let salidaSala = !!(sala && sala.salida) && st.fase === 'corre';
 $('portada').hidden = true; $('ciComoCapa').hidden = true; document.body.classList.remove('en-portada'); $('juego').hidden = false;

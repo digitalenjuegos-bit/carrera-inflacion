@@ -1,10 +1,10 @@
 /* Sonidos y música propios, sintetizados con Web Audio (sin archivos). */
 import { LS } from '../base/config.js';
 let ctx = null, mudo = localStorage.getItem(LS + 'mudo') === '1', bus = null;
-function ac() { if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); bus = ctx.createGain(); bus.gain.value = mudo ? 0 : 1; bus.connect(ctx.destination); } if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+function ac() { if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); ctx.addEventListener('statechange', () => { if (ctx.state === 'running') listosM.forEach(f => f()); }); bus = ctx.createGain(); bus.gain.value = mudo ? 0 : 1; bus.connect(ctx.destination); } if (ctx.state === 'suspended') ctx.resume(); return ctx; }
 addEventListener('pointerdown', () => ac(), { once: true, capture: true }); addEventListener('keydown', () => ac(), { once: true, capture: true });
 export const estaMudo = () => mudo;
-export function alternarMudo() { mudo = !mudo; localStorage.setItem(LS + 'mudo', mudo ? '1' : '0'); if (bus) bus.gain.value = mudo ? 0 : 1; return mudo; }
+export function alternarMudo() { mudo = !mudo; if (saleM) saleM.gain.value = mudo ? 0 : 1; localStorage.setItem(LS + 'mudo', mudo ? '1' : '0'); if (bus) bus.gain.value = mudo ? 0 : 1; return mudo; }
 function tono(f, dur, { tipo = 'sine', vol = 0.12, a = 0, fin = null, en = null } = {}) {
   const c = ac(); if (!c || mudo) return; const t = (en ?? c.currentTime) + a, o = c.createOscillator(), g = c.createGain();
   o.type = tipo; o.frequency.setValueAtTime(f, t); if (fin) o.frequency.exponentialRampToValueAtTime(fin, t + dur);
@@ -35,5 +35,13 @@ export function lluvia(si) {
 /* Base rítmica original en la menor; suena solo mientras se corre */
 let proxima = 0, pasoM = 0, sonando = false; const BAJO = [110, 110, 87.3, 98], MEL = [0, 7, 12, 7, 3, 12, 10, 7, 0, 7, 15, 12, 10, 7, 3, 5];
 export function musica(si) { sonando = si; if (si && ac()) proxima = Math.max(proxima, ctx.currentTime + 0.05); }
-setInterval(() => { if (!sonando || mudo || !ctx || document.hidden) return; if (proxima < ctx.currentTime) proxima = ctx.currentTime + 0.05; while (proxima < ctx.currentTime + 0.25) { const c = Math.floor(pasoM / 16) % 4, k = pasoM % 16, t = proxima, b = BAJO[c];
+setInterval(() => { if (!sonando || callada() || mudo || !ctx || document.hidden) return; if (proxima < ctx.currentTime) proxima = ctx.currentTime + 0.05; while (proxima < ctx.currentTime + 0.25) { const c = Math.floor(pasoM / 16) % 4, k = pasoM % 16, t = proxima, b = BAJO[c];
   if (k % 4 === 0) tono(120, 0.13, { vol: 0.17, fin: 45, en: t }); if (k % 8 === 4) ruido(0.12, 0.09, 1700, t); if (k % 2 === 0) ruido(0.035, 0.035, 7500, t); if ([0, 3, 6, 10, 12].includes(k)) tono(b, 0.17, { tipo: 'triangle', vol: 0.11, en: t }); if (pasoM % 128 >= 32 && k % 2 === 0) tono(b * 4 * Math.pow(2, MEL[(k + c * 2) % 16] / 12), 0.15, { vol: 0.035, en: t }); pasoM++; proxima += 0.119; } }, 80);
+
+/* Con música de sala, la del juego calla */
+let callada = () => false; export const callarSi = f => { callada = f; };
+
+/* Salida para la música de la sala (musica.js): respeta el botón de sonido */
+let saleM = null; const listosM = [];
+export const salidaSonido = abrir => { if (abrir) ac(); if (!ctx) return null; if (!saleM) { saleM = ctx.createGain(); saleM.gain.value = mudo ? 0 : 1; saleM.connect(ctx.destination); } return { c: ctx, a: saleM }; };
+export const alPreparar = f => { listosM.push(f); };
